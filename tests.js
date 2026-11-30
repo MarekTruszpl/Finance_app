@@ -16,6 +16,13 @@ import {
   validateTrip, validateTripExpense, defaultRateFor, defaultExpenseDate, tripDays, summarizeTrip,
   buildTripList, sortExpenses, formatTripDates, previewBase,
 } from './trips.js';
+import {
+  buildGeneralItems, summarizeGeneral, byGeneralCategory, bySource, buildGeneralModel,
+} from './stats-general.js';
+import {
+  validateDailyExpense, monthOf, shiftMonth as dailyShiftMonth, formatMonthTitle, getMonthNav, sortDaily,
+  expensesOfMonth, summarizeMonth, orderCategories,
+} from './daily.js';
 import { fitSize, enhanceGray, describeOcrStatus, describeOcrError, OcrError } from './ocr.js';
 
 const results = [];
@@ -172,7 +179,7 @@ const bRecs = [
   { id: 3, section: 'car', date: '2026-02-11', category_id: 2, mileage: 99100, amount: 20, liters: null, comment: '=1+1' },
 ];
 const backup = buildBackup(bCats, bRecs, new Date('2026-10-31T10:00:00Z'));
-check('копия: служебные поля', backup.app === 'finance-app' && backup.schemaVersion === 2 && backup.exportedAt === '2026-10-31T10:00:00.000Z');
+check('копия: служебные поля', backup.app === 'finance-app' && backup.schemaVersion === 3 && backup.exportedAt === '2026-10-31T10:00:00.000Z');
 check('копия: после JSON проходит проверку', validateBackup(JSON.parse(JSON.stringify(backup)), { requiredSection: 'car' }).ok);
 check('копия: сводка', validateBackup(backup).summary.records === 3);
 check('копия: чужой файл -> ошибка', !validateBackup({ hello: 1 }).ok);
@@ -640,6 +647,142 @@ check('копия: поездка с концом раньше начала -> �
 check('копия: повтор id поездки -> ошибка', !validateBackup({ ...tBackup, trips: [trip, trip] }).ok);
 check('копия: расход с нулевым курсом -> ошибка', !validateBackup({ ...tBackup, tripExpenses: [{ ...tBackup.tripExpenses[0], rate: 0 }] }).ok);
 check('копия: поездки не списком -> ошибка', !validateBackup({ ...tBackup, trips: 'x' }).ok);
+
+// ---------- Ежедневные расходы (daily.js) ----------
+const dCats = [
+  { id: 20, section: 'daily', name: 'Продукты', kind: 'regular' },
+  { id: 21, section: 'daily', name: 'Транспорт', kind: 'regular' },
+  { id: 22, section: 'daily', name: 'Дети', kind: 'regular' },
+];
+const dToday = '2026-11-29';
+const dInput = { date: '2026-11-28', amount: '45,5', comment: '  хлеб  ' };
+
+const dOk = validateDailyExpense(dInput, dCats[0], dToday);
+check('расход: верный ввод проходит, комментарий обрезан', dOk.ok && dOk.expense.amount === 45.5 && dOk.expense.comment === 'хлеб' && dOk.expense.category_id === 20 && dOk.expense.date === '2026-11-28');
+check('расход: без id при добавлении', !('id' in dOk.expense));
+check('расход: id сохраняется при изменении', validateDailyExpense({ ...dInput, id: 7 }, dCats[0], dToday).expense.id === 7);
+check('расход: пустая сумма -> ошибка', validateDailyExpense({ ...dInput, amount: '' }, dCats[0], dToday).errors.amount !== undefined);
+check('расход: буквы в сумме -> ошибка', validateDailyExpense({ ...dInput, amount: 'abc' }, dCats[0], dToday).errors.amount !== undefined);
+check('расход: минус -> ошибка', validateDailyExpense({ ...dInput, amount: '-5' }, dCats[0], dToday).errors.amount !== undefined);
+check('расход: ноль -> ошибка', validateDailyExpense({ ...dInput, amount: '0' }, dCats[0], dToday).errors.amount === 'Сумма должна быть больше 0');
+check('расход: три знака после запятой -> ошибка', validateDailyExpense({ ...dInput, amount: '1,234' }, dCats[0], dToday).errors.amount === 'Не больше двух знаков после запятой');
+check('расход: два знака можно', validateDailyExpense({ ...dInput, amount: '1,23' }, dCats[0], dToday).ok);
+check('расход: пробелы-разряды понимает', validateDailyExpense({ ...dInput, amount: '1\u00A0250,5' }, dCats[0], dToday).expense.amount === 1250.5);
+check('расход: слишком большая сумма -> ошибка', validateDailyExpense({ ...dInput, amount: '1000001' }, dCats[0], dToday).errors.amount !== undefined);
+check('расход: миллион ровно можно', validateDailyExpense({ ...dInput, amount: '1000000' }, dCats[0], dToday).ok);
+check('расход: без категории -> ошибка', validateDailyExpense(dInput, undefined, dToday).errors.category === 'Выберите категорию');
+check('расход: дата в будущем -> ошибка', validateDailyExpense({ ...dInput, date: '2026-11-30' }, dCats[0], dToday).errors.date === 'Дата не может быть в будущем');
+check('расход: сегодня можно', validateDailyExpense({ ...dInput, date: dToday }, dCats[0], dToday).ok);
+check('расход: несуществующая дата -> ошибка', validateDailyExpense({ ...dInput, date: '2026-02-30' }, dCats[0], dToday).errors.date === 'Неверная дата');
+check('расход: пустая дата -> ошибка', validateDailyExpense({ ...dInput, date: '' }, dCats[0], dToday).errors.date === 'Укажите дату');
+check('расход: комментарий 200 можно, 201 нельзя', validateDailyExpense({ ...dInput, comment: 'я'.repeat(200) }, dCats[0], dToday).ok && validateDailyExpense({ ...dInput, comment: 'я'.repeat(201) }, dCats[0], dToday).errors.comment !== undefined);
+check('расход: все ошибки сразу', Object.keys(validateDailyExpense({ date: '', amount: '', comment: '' }, undefined, dToday).errors).sort().join() === 'amount,category,date');
+
+check('месяц: из даты', monthOf('2026-11-29') === '2026-11');
+check('месяц: сдвиг вперёд через год', dailyShiftMonth('2026-12', 1) === '2027-01');
+check('месяц: сдвиг назад через год', dailyShiftMonth('2026-01', -1) === '2025-12');
+check('месяц: заголовок', formatMonthTitle('2026-11') === 'Ноябрь 2026' && formatMonthTitle('2027-01') === 'Январь 2027');
+
+const dExp = [
+  { id: 1, date: '2026-11-03', category_id: 20, amount: 100.1, comment: '' },
+  { id: 2, date: '2026-11-10', category_id: 21, amount: 49.9, comment: '' },
+  { id: 3, date: '2026-11-10', category_id: 20, amount: 200, comment: '' },
+  { id: 4, date: '2026-10-31', category_id: 22, amount: 310, comment: '' },
+  { id: 5, date: '2026-10-05', category_id: 20, amount: 40, comment: '' },
+];
+const dSum = summarizeMonth(dExp, dCats, '2026-11', dToday);
+check('итоги месяца: сумма и число расходов', dSum.total === 350 && dSum.count === 3);
+check('итоги месяца: категории от большей суммы к меньшей', dSum.byCategory.map((c) => c.name).join() === 'Продукты,Транспорт' && dSum.byCategory[0].total === 300.1);
+check('итоги месяца: доли дают 1', Math.abs(dSum.byCategory.reduce((a, c) => a + c.share, 0) - 1) < 1e-9);
+check('итоги месяца: среднее считается по сегодняшний день (350 / 29)', dSum.days === 29 && dSum.perDay === 12.07);
+const dOct = summarizeMonth(dExp, dCats, '2026-10', dToday);
+check('итоги месяца: прошлый месяц целиком (350 / 31)', dOct.total === 350 && dOct.days === 31 && dOct.perDay === 11.29);
+check('итоги месяца: февраль 2028 — 29 дней', summarizeMonth([], dCats, '2028-02', dToday).days === 29);
+check('итоги месяца: пустой месяц', summarizeMonth(dExp, dCats, '2026-09', dToday).total === 0 && summarizeMonth(dExp, dCats, '2026-09', dToday).byCategory.length === 0);
+check('итоги месяца: неизвестная категория подписывается', summarizeMonth([{ id: 9, date: '2026-11-01', category_id: 99, amount: 5 }], dCats, '2026-11', dToday).byCategory[0].name === 'Без категории');
+check('месяц: только расходы этого месяца', expensesOfMonth(dExp, '2026-10').length === 2);
+check('список: новые сверху, при равной дате позднее добавленные', sortDaily(dExp).map((e) => e.id).join() === '3,2,1,4,5');
+
+const nav = getMonthNav(dExp, '2026-11', dToday);
+check('стрелки: в текущем месяце назад можно, вперёд нельзя', nav.canPrev && !nav.canNext && nav.prevMonth === '2026-10' && nav.nextMonth === '2026-12');
+check('стрелки: в самом раннем месяце назад нельзя, вперёд можно', !getMonthNav(dExp, '2026-10', dToday).canPrev && getMonthNav(dExp, '2026-10', dToday).canNext);
+check('стрелки: без расходов назад нельзя', !getMonthNav([], '2026-11', dToday).canPrev);
+
+check('плитки: частые категории первыми', orderCategories(dCats, dExp).map((c) => c.id).join() === '20,21,22');
+check('плитки: при равенстве порядок как в списке', orderCategories(dCats, []).map((c) => c.id).join() === '20,21,22');
+check('плитки: список не изменяется', (() => { const copy = [...dCats]; orderCategories(copy, dExp); return copy.map((c) => c.id).join() === '20,21,22'; })());
+check('плитки: учитывается частота', orderCategories(dCats, [{ category_id: 22 }, { category_id: 22 }, { category_id: 21 }]).map((c) => c.id).join() === '22,21,20');
+
+// Копия с ежедневными расходами
+const dBackupCats = [{ id: 1, section: 'car', name: 'Топливо', kind: 'fuel' }, ...dCats];
+const dBackup = buildBackup(dBackupCats, [], new Date('2026-11-29T10:00:00Z'), { dailyExpenses: dExp.map((e) => ({ ...e })) });
+const dCheck = validateBackup(JSON.parse(JSON.stringify(dBackup)), { requiredSection: 'car' });
+check('копия: версия формата 3', dBackup.schemaVersion === 3);
+check('копия с расходами: проходит проверку и считает их', dCheck.ok && dCheck.summary.dailyExpenses === 5);
+check('копия формата 2 (без ежедневных расходов) всё ещё читается', validateBackup({ ...backup, schemaVersion: 2, dailyExpenses: undefined }, { requiredSection: 'car' }).ok);
+check('копия: расход с неизвестной категорией -> ошибка', !validateBackup({ ...dBackup, dailyExpenses: [{ ...dExp[0], category_id: 99 }] }).ok);
+check('копия: расход с плохой датой -> ошибка', !validateBackup({ ...dBackup, dailyExpenses: [{ ...dExp[0], date: '2026-02-30' }] }).ok);
+check('копия: расход с нулевой суммой -> ошибка', !validateBackup({ ...dBackup, dailyExpenses: [{ ...dExp[0], amount: 0 }] }).ok);
+check('копия: повтор id расхода -> ошибка', !validateBackup({ ...dBackup, dailyExpenses: [dExp[0], dExp[0]] }).ok);
+check('копия: расходы не списком -> ошибка', !validateBackup({ ...dBackup, dailyExpenses: 'x' }).ok);
+
+// ---------- Общие расходы (stats-general.js) ----------
+const gToday = '2026-11-29';
+const gCarCats = [{ id: 1, name: 'Топливо', kind: 'fuel' }, { id: 2, name: 'Ремонт', kind: 'regular' }];
+const gDailyCats = [{ id: 20, name: 'Продукты' }, { id: 21, name: 'Транспорт' }];
+const gTripCats = [{ id: 30, name: 'Жильё' }, { id: 21, name: 'Транспорт' }];
+const gItems = buildGeneralItems({
+  carRecords: [
+    { id: 1, date: '2026-11-05', category_id: 1, amount: 300 },
+    { id: 2, date: '2026-10-10', category_id: 2, amount: 100, amount_base: 200 },
+  ],
+  carCategories: gCarCats,
+  dailyExpenses: [
+    { id: 1, date: '2026-11-10', category_id: 20, amount: 100.5 },
+    { id: 2, date: '2026-10-20', category_id: 21, amount: 50 },
+    { id: 3, date: '2026-11-11', category_id: 99, amount: 1 },
+  ],
+  dailyCategories: gDailyCats,
+  tripExpenses: [
+    { id: 1, date: '2026-11-15', category_id: 30, amount: 100, currency: 'EUR', amount_base: 400 },
+    { id: 2, date: '2026-09-01', category_id: 21, amount: 999, amount_base: 999 },
+  ],
+  tripCategories: gTripCats,
+});
+check('общие: собраны все три источника', gItems.length === 7 && ['car', 'daily', 'trips'].every((s) => gItems.some((i) => i.source === s)));
+check('общие: поездки берутся в злотых (amount_base)', gItems.find((i) => i.source === 'trips' && i.date === '2026-11-15').amount === 400);
+check('общие: у автомобиля amount_base важнее amount', gItems.find((i) => i.date === '2026-10-10').amount === 200);
+check('общие: названия категорий подставлены, неизвестная подписана', gItems.find((i) => i.categoryName === 'Жильё') && gItems.find((i) => i.categoryId === 99).categoryName === 'Без категории');
+check('общие: без данных — пустой список', buildGeneralItems({}).length === 0);
+
+const gNov = summarizeGeneral(gItems, { from: '2026-11-01', to: '2026-11-30' });
+check('общие: итоги по источникам за ноябрь', gNov.car === 300 && gNov.daily === 101.5 && gNov.trips === 400 && gNov.total === 801.5 && gNov.count === 4);
+check('общие: границы периода входят', summarizeGeneral(gItems, { from: '2026-11-05', to: '2026-11-05' }).total === 300);
+check('общие: вне периода не считается', summarizeGeneral(gItems, { from: '2026-12-01', to: '2026-12-31' }).count === 0);
+
+const gCats = byGeneralCategory(gItems, { from: '2026-09-01', to: '2026-11-30' });
+check('общие: категории от большей суммы к меньшей', gCats[0].name === 'Транспорт' && gCats[0].amount === 999 && gCats[0].source === 'trips' && gCats.map((c) => c.amount).join() === [...gCats.map((c) => c.amount)].sort((a, b) => b - a).join());
+check('общие: «Транспорт» двух разделов — две разные строки', gCats.filter((c) => c.name === 'Транспорт').length === 2 && gCats.filter((c) => c.name === 'Транспорт').map((c) => c.sourceLabel).sort().join() === 'Ежедневные,Поездки');
+check('общие: доли категорий дают 100', Math.abs(gCats.reduce((a, c) => a + c.share, 0) - 100) < 1e-6);
+check('общие: по разделам — только непустые, от большего', bySource(gNov).map((s) => s.key).join() === 'trips,car,daily' && bySource(summarizeGeneral(gItems, { from: '2026-09-01', to: '2026-09-30' })).length === 1);
+
+const genMonth = buildGeneralModel({ kind: 'month', items: gItems, today: gToday });
+check('общие, месяц: итоги и сравнение с прошлым месяцем', genMonth.current.total === 801.5 && genMonth.previous.total === 250 && genMonth.previous.car === 200 && genMonth.compareTitle === 'Октябрь 2026');
+check('общие, месяц: линия нарастающим итогом до сегодня', genMonth.chart.type === 'cumulative' && genMonth.chart.current.length === 29 && genMonth.chart.current.at(-1) === 801.5 && genMonth.chart.previous.length === 31 && genMonth.chart.previous.at(-1) === 250);
+check('общие, месяц: стрелки', genMonth.monthNav.canPrev && !genMonth.monthNav.canNext && genMonth.monthNav.prevMonth === '2026-10');
+check('общие, месяц: разделы и категории готовы', genMonth.sources.length === 3 && genMonth.categories.length === 4 && !genMonth.isEmpty);
+const genOct = buildGeneralModel({ kind: 'month', items: gItems, today: gToday, month: '2026-10' });
+check('общие, прошлый месяц целиком', genOct.current.total === 250 && genOct.previous.total === 999 && genOct.chart.current.length === 31 && genOct.monthNav.canNext);
+const genYear = buildGeneralModel({ kind: 'year', items: gItems, today: gToday });
+check('общие, год: столбики по месяцам до текущего', genYear.chart.type === 'bars' && genYear.grouping === 'month' && genYear.chart.labels.length === 11 && genYear.groups.length === 11);
+check('общие, год: сумма столбиков равна итогу', Math.abs(['car', 'daily', 'trips'].reduce((a, k) => a + genYear.chart[k].reduce((x, y) => x + y, 0), 0) - genYear.current.total) < 1e-6 && genYear.current.total === 2050.5);
+check('общие, год: сентябрь — только поездки', genYear.groups[8].trips === 999 && genYear.groups[8].car === 0 && genYear.groups[8].total === 999);
+const genAll = buildGeneralModel({ kind: 'all', items: gItems, today: gToday });
+check('общие, всё время: с первого расхода по месяцам', genAll.chart.labels.length === 3 && genAll.rangeText.startsWith('Всё время') && genAll.previous === null && genAll.monthNav === null);
+const genLast = buildGeneralModel({ kind: 'lastYear', items: gItems, today: gToday });
+check('общие, прошлый год: данных нет', genLast.isEmpty && genLast.current.total === 0 && genLast.sources.length === 0);
+const genEmpty = buildGeneralModel({ kind: 'all', items: [], today: gToday });
+check('общие: совсем нет данных', genEmpty.isEmpty && genEmpty.rangeText === 'Данных пока нет');
 
 const failed = results.filter((r) => !r.ok);
 console.log(`Тесты: ${results.length - failed.length} из ${results.length} пройдено`);

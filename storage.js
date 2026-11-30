@@ -29,6 +29,16 @@ db.version(3).stores({
   trip_expenses: '++id, trip_id, date',
 });
 
+// Версия 4: ежедневные расходы (раздел «Расходы»). Тоже отдельная таблица: пробега у них нет.
+db.version(4).stores({
+  records:        '++id, section, category_id, date',
+  categories:     '++id, section',
+  snapshots:      '++id, createdAt',
+  trips:          '++id, date_from',
+  trip_expenses:  '++id, trip_id, date',
+  daily_expenses: '++id, date, category_id',
+});
+
 // ---------- Записи ----------
 
 // Все записи раздела (например 'car'), новые сверху.
@@ -98,17 +108,19 @@ export async function getAllCategories() {
 
 // Полностью заменить данные содержимым резервной копии (всё или ничего: одной транзакцией).
 // Записи и категории сохраняются с прежними id, поэтому связи между ними не теряются.
-// Копии, сделанные до появления поездок, их не содержат: тогда поездки станут пустыми.
-export async function replaceAllData({ categories, records, trips = [], tripExpenses = [] }) {
-  await db.transaction('rw', db.records, db.categories, db.trips, db.trip_expenses, async () => {
+// Копии, сделанные до появления поездок или раздела «Расходы», их не содержат: тогда они станут пустыми.
+export async function replaceAllData({ categories, records, trips = [], tripExpenses = [], dailyExpenses = [] }) {
+  await db.transaction('rw', db.records, db.categories, db.trips, db.trip_expenses, db.daily_expenses, async () => {
     await db.records.clear();
     await db.categories.clear();
     await db.trips.clear();
     await db.trip_expenses.clear();
+    await db.daily_expenses.clear();
     await db.categories.bulkAdd(categories);
     await db.records.bulkAdd(records);
     await db.trips.bulkAdd(trips);
     await db.trip_expenses.bulkAdd(tripExpenses);
+    await db.daily_expenses.bulkAdd(dailyExpenses);
   });
 }
 
@@ -167,6 +179,21 @@ export async function deleteTripExpense(id) {
   return db.trip_expenses.delete(id);
 }
 
+// ---------- Ежедневные расходы ----------
+
+export async function getDailyExpenses() {
+  return db.daily_expenses.toArray();
+}
+
+// Добавить расход (без id) или обновить (с id). Возвращает id.
+export async function saveDailyExpense(expense) {
+  return db.daily_expenses.put(expense);
+}
+
+export async function deleteDailyExpense(id) {
+  return db.daily_expenses.delete(id);
+}
+
 // ---------- Постоянное хранение ----------
 
 // Просим браузер не очищать данные сайта сами. Возвращает true / false,
@@ -186,15 +213,18 @@ const MAX_SNAPSHOTS = 10; // храним столько последних
 
 // kind: 'daily' — копия в начале дня, 'safety' — копия перед опасным действием
 export async function saveSnapshot(reason, kind = 'safety') {
-  const [categories, records, trips, tripExpenses] = await Promise.all([
-    db.categories.toArray(), db.records.toArray(), db.trips.toArray(), db.trip_expenses.toArray(),
+  const [categories, records, trips, tripExpenses, dailyExpenses] = await Promise.all([
+    db.categories.toArray(), db.records.toArray(), db.trips.toArray(), db.trip_expenses.toArray(), db.daily_expenses.toArray(),
   ]);
   await db.snapshots.add({
     createdAt: new Date().toISOString(),
     reason,
     kind,
-    counts: { records: records.length, categories: categories.length, trips: trips.length, tripExpenses: tripExpenses.length },
-    data: { categories, records, trips, tripExpenses },
+    counts: {
+      records: records.length, categories: categories.length, trips: trips.length, tripExpenses: tripExpenses.length,
+      dailyExpenses: dailyExpenses.length,
+    },
+    data: { categories, records, trips, tripExpenses, dailyExpenses },
   });
   // Удаляем самые старые, если копий стало больше лимита
   const keys = await db.snapshots.orderBy('createdAt').primaryKeys(); // от старых к новым
@@ -255,6 +285,15 @@ export function getLastDailySnapshotDay() {
 }
 export function setLastDailySnapshotDay(day) {
   writeMeta(DAILY_KEY, day);
+}
+
+// Что показывать на вкладке «Статистика»: 'car' (автомобиль) или 'general' (общие расходы)
+const STATS_SCOPE_KEY = 'finance_stats_scope';
+export function getStatsScope() {
+  return readMeta(STATS_SCOPE_KEY) === 'general' ? 'general' : 'car';
+}
+export function setStatsScope(scope) {
+  writeMeta(STATS_SCOPE_KEY, scope === 'general' ? 'general' : 'car');
 }
 
 // На сколько километров показывать стоимость в статистике: 100 или 1000

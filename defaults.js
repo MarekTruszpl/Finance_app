@@ -24,6 +24,22 @@ export const DEFAULT_TRAVEL_CATEGORIES = [
   { section: 'travel', name: 'Прочее',       kind: 'regular' },
 ];
 
+// Начальные категории раздела "daily" (ежедневные расходы). Общие, без мелочей. Топливо и сервис машины сюда
+// не входят (они в разделе «Автомобиль»), иначе расход посчитается дважды.
+export const DEFAULT_DAILY_CATEGORIES = [
+  { section: 'daily', name: 'Продукты',               kind: 'regular' },
+  { section: 'daily', name: 'Кафе и рестораны',       kind: 'regular' },
+  { section: 'daily', name: 'Транспорт',              kind: 'regular' },
+  { section: 'daily', name: 'Дом',                    kind: 'regular' },
+  { section: 'daily', name: 'Связь и интернет',       kind: 'regular' },
+  { section: 'daily', name: 'Здоровье',               kind: 'regular' },
+  { section: 'daily', name: 'Дети',                   kind: 'regular' },
+  { section: 'daily', name: 'Одежда',                 kind: 'regular' },
+  { section: 'daily', name: 'Развлечения и подписки', kind: 'regular' },
+  { section: 'daily', name: 'Подарки',                kind: 'regular' },
+  { section: 'daily', name: 'Прочее',                 kind: 'regular' },
+];
+
 // Валюта, в которой приложение показывает итоги (код ISO 4217).
 export const BASE_CURRENCY = 'PLN';
 
@@ -32,6 +48,7 @@ export const BASE_CURRENCY = 'PLN';
 export const SECTIONS = {
   car:    { name: 'Автомобиль',   multiCurrency: false },
   travel: { name: 'Путешествия',  multiCurrency: true },
+  daily:  { name: 'Расходы',      multiCurrency: false }, // только злотые
 };
 
 // Валюты, доступные при вводе. Чтобы добавить свою, допишите строку по образцу.
@@ -49,5 +66,6 @@ export const CURRENCIES = [
 
 // Версия формата данных в резервной копии. Увеличиваем, когда меняется структура записей:
 // тогда приложение сможет прочитать и преобразовать старые копии.
-// 1 — записи и категории; 2 — добавились поездки (trips) и их расходы (tripExpenses).
-export const SCHEMA_VERSION = 2;
+// 1 — записи и категории; 2 — добавились поездки (trips) и их расходы (tripExpenses);
+// 3 — добавились ежедневные расходы (dailyExpenses).
+export const SCHEMA_VERSION = 3;

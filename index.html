@@ -59,7 +59,7 @@
         </div>
       </div>
 
-      <!-- Три экрана лежат в одной обёртке: при переключении они едут рядом (см. showTab в ui.js) -->
+      <!-- Пять экранов лежат в одной обёртке: при переключении они едут рядом (см. showTab в ui.js) -->
       <div id="panels">
       <!-- ===== Экран ввода ===== -->
       <section id="view-entry" role="tabpanel" aria-labelledby="tab-entry">
@@ -151,6 +151,11 @@
 
       <!-- ===== Экран статистики (графики добавим на этапе 8) ===== -->
       <section id="view-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
+        <!-- Что показывать: только автомобиль или все расходы вместе -->
+        <div class="scope-switch" role="group" aria-label="Что показывать">
+          <button type="button" class="scope-btn" id="scope-car" aria-pressed="true">Автомобиль</button>
+          <button type="button" class="scope-btn" id="scope-general" aria-pressed="false">Общие расходы</button>
+        </div>
         <div class="group">
           <div class="row">
             <label for="stats-period">Период</label>
@@ -174,6 +179,7 @@
         </div>
         <p class="footer" id="stats-range"></p>
 
+        <div id="stats-car">
         <div class="tiles" id="stats-summary"></div>
         <p class="footer" id="stats-empty" hidden>За этот период записей нет.</p>
 
@@ -199,6 +205,33 @@
           <div id="stats-groups-block">
             <h2 id="stats-groups-title"></h2>
             <ul id="stats-groups" class="group records"></ul>
+          </div>
+        </div>
+        </div>
+
+        <!-- Режим «Общие расходы»: автомобиль + ежедневные + поездки -->
+        <div id="stats-general" hidden>
+          <div class="tiles" id="gen-summary"></div>
+          <p class="footer" id="gen-empty" hidden>За этот период расходов нет.</p>
+
+          <div id="gen-details">
+            <h2 id="gen-chart-title"></h2>
+            <div class="chart-card">
+              <div id="gen-chart"></div>
+              <div class="legend" id="gen-legend"></div>
+              <div class="chart-info" id="gen-chart-info" aria-live="polite"></div>
+            </div>
+
+            <h2>По разделам</h2>
+            <ul id="gen-sources" class="group records"></ul>
+
+            <h2>По категориям</h2>
+            <ul id="gen-categories" class="group records"></ul>
+
+            <div id="gen-groups-block">
+              <h2 id="gen-groups-title"></h2>
+              <ul id="gen-groups" class="group records"></ul>
+            </div>
           </div>
         </div>
       </section>
@@ -320,6 +353,62 @@
           <button type="button" id="ef-delete" class="secondary destructive" hidden>Удалить расход</button>
         </form>
       </section>
+
+      <!-- ===== Расходы: ежедневные траты. Сверху форма ввода (сумма, категория, комментарий), ниже итоги месяца и список ===== -->
+      <section id="view-daily" role="tabpanel" aria-labelledby="tab-daily" hidden>
+        <form id="daily-form" novalidate>
+          <p class="edit-banner" id="df-banner" hidden></p>
+          <div class="group">
+            <div class="row">
+              <label for="df-amount">Сумма</label>
+              <input type="text" id="df-amount" inputmode="decimal" placeholder="0" autocomplete="off" aria-describedby="error-df-amount">
+              <span class="unit">zł</span>
+              <p class="error" id="error-df-amount"></p>
+            </div>
+          </div>
+          <!-- Категории плитками: одно нажатие. Сами плитки создаёт daily-view.js -->
+          <div class="group chip-group">
+            <div class="chips" id="df-categories" role="group" aria-label="Категория" aria-describedby="error-df-categories"></div>
+            <p class="error" id="error-df-categories"></p>
+          </div>
+          <div class="group">
+            <div class="row">
+              <label for="df-comment">Комментарий</label>
+              <input type="text" id="df-comment" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-df-comment">
+              <p class="error" id="error-df-comment"></p>
+            </div>
+            <div class="row">
+              <label for="df-date">Дата</label>
+              <input type="date" id="df-date" aria-describedby="error-df-date">
+              <p class="error" id="error-df-date"></p>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="submit" id="df-save" class="primary">Сохранить</button>
+          </div>
+          <button type="button" id="df-cancel" class="secondary" hidden>Отмена</button>
+          <button type="button" id="df-delete" class="secondary destructive" hidden>Удалить расход</button>
+        </form>
+
+        <!-- Месяц: стрелки, итог, по категориям, список -->
+        <div class="group daily-month">
+          <div class="row month-nav">
+            <button type="button" id="daily-month-prev" class="nav-arrow" aria-label="Предыдущий месяц">
+              <svg viewBox="0 0 10 18" width="10" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 9l7 7.5"/></svg>
+            </button>
+            <span class="month-title" id="daily-month-title"></span>
+            <button type="button" id="daily-month-next" class="nav-arrow" aria-label="Следующий месяц">
+              <svg viewBox="0 0 10 18" width="10" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 1.5 8.5 9l-7 7.5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="daily-hero">
+          <div class="daily-total" id="daily-total"></div>
+          <div class="daily-sub" id="daily-sub"></div>
+        </div>
+        <h2>Расходы</h2>
+        <ul id="daily-list" class="group records"></ul>
+      </section>
       </div>
     </main>
 
@@ -351,6 +440,12 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="7" width="18" height="13" rx="2"/>
             <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>
+          </svg>
+        </button>
+        <button type="button" class="tab" role="tab" id="tab-daily" aria-controls="view-daily" aria-selected="false" aria-label="Расходы" title="Расходы">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z"/>
+            <path d="M9 8h6M9 12h6"/>
           </svg>
         </button>
       </div>

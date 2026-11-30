@@ -435,6 +435,10 @@ body::before {
 .bar-fuel { fill: var(--c-fuel); }
 .bar-other { fill: var(--c-other); }
 .bar-mileage { fill: var(--c-mileage); }
+/* Общие расходы: автомобиль — синий, ежедневные — зелёный, поездки — оранжевый */
+.bar-src-car { fill: var(--c-fuel); }
+.bar-src-daily { fill: var(--c-mileage); }
+.bar-src-trips { fill: var(--c-other); }
 .line-current { stroke: var(--c-total); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
 .line-previous { stroke: var(--c-prev); stroke-width: 2; stroke-dasharray: 5 4; stroke-linejoin: round; }
 .line-current-dot { fill: var(--c-total); }
@@ -442,7 +446,9 @@ body::before {
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 8px 8px 0; font-size: 13px; color: var(--secondary); }
 .legend-swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; }
-.swatch-fuel { background: var(--c-fuel); }
+.swatch-fuel, .swatch-src-car { background: var(--c-fuel); }
+.swatch-src-daily { background: var(--c-mileage); }
+.swatch-src-trips { background: var(--c-other); }
 .swatch-other { background: var(--c-other); }
 .swatch-current { background: var(--c-total); }
 .swatch-previous { background: var(--c-prev); }
@@ -450,7 +456,9 @@ body::before {
 .stat-cat-left { flex: 1; min-width: 0; }
 .meter { height: 6px; margin-top: 6px; background: var(--fill); border-radius: 3px; overflow: hidden; }
 .meter-fill { display: block; height: 100%; border-radius: 3px; }
-.meter-fuel { background: var(--c-fuel); }
+.meter-fuel, .meter-src-car { background: var(--c-fuel); }
+.meter-src-daily { background: var(--c-mileage); }
+.meter-src-trips { background: var(--c-other); }
 .meter-other { background: var(--c-other); }
 
 /* ---------- Выбор месяца стрелками ---------- */
@@ -671,3 +679,44 @@ body::before {
 .trip-sub { margin-top: 4px; font-size: 15px; color: var(--secondary); }
 #trips-screen-trip button.secondary { margin-top: 20px; }
 .ef-preview { font-weight: 600; color: var(--tint); }
+
+/* ---------- Расходы (ежедневные) ---------- */
+/* Категории плитками: нажатие по плитке выбирает категорию (высота 44px — минимум для пальца) */
+.chip-group { padding: 12px 12px 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+.chip {
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--label);
+  background: var(--fill);
+  border: 0;
+  border-radius: 22px;
+  cursor: pointer;
+}
+.chip:active { opacity: 0.6; }
+.chip:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.chip.chip-selected { font-weight: 600; color: var(--on-tint); background: var(--tint); }
+.chip-group .error { padding: 0 4px 8px; }
+.daily-month { margin-top: 24px; }
+
+/* Переключатель «Автомобиль / Общие расходы» вверху статистики */
+.scope-switch { display: flex; margin: 0 0 16px; padding: 2px; background: var(--fill); border-radius: 9px; }
+.scope-btn {
+  flex: 1;
+  height: 32px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--label);
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.scope-btn[aria-pressed="true"] { font-weight: 600; background: var(--thumb); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.scope-btn:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
+.daily-hero { margin: 0 4px 4px; }
+.daily-total { font-size: 40px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.daily-sub { margin-top: 4px; font-size: 15px; color: var(--secondary); }

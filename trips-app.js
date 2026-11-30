@@ -33,6 +33,7 @@ const categoryName = (id) => categories.find((c) => c.id === id)?.name ?? 'Бе�
 // ---------- Данные для резервной копии и напоминаний ----------
 export const getTripsData = () => ({ trips, tripExpenses });
 export const getTripExpenseCount = () => tripExpenses.length;
+export const getTripCategories = () => categories; // для общей статистики
 
 // ---------- Показ ----------
 

@@ -14,13 +14,26 @@ export function readStatsPeriod() {
 export function onStatsPeriodChange(callback) {
   $('stats-period').addEventListener('change', callback);
 }
+// Переключатель «Автомобиль / Общие расходы»: callback получает 'car' или 'general'
+export function onStatsScopeChange(callback) {
+  $('scope-car').addEventListener('click', () => callback('car'));
+  $('scope-general').addEventListener('click', () => callback('general'));
+}
+// Показать нужный режим: скрывает содержимое второго и подсвечивает выбранную кнопку
+export function setStatsScope(scope) {
+  const general = scope === 'general';
+  $('stats-car').hidden = general;
+  $('stats-general').hidden = !general;
+  $('scope-car').setAttribute('aria-pressed', String(!general));
+  $('scope-general').setAttribute('aria-pressed', String(general));
+}
 // Стрелки выбора месяца: callback получает -1 (раньше) или +1 (позже)
 export function onMonthNav(callback) {
   $('month-prev').addEventListener('click', () => callback(-1));
   $('month-next').addEventListener('click', () => callback(1));
 }
 
-function box(className, text) {
+export function box(className, text) {
   const node = document.createElement('div');
   node.className = className;
   if (text !== undefined) node.textContent = text;
@@ -56,7 +69,7 @@ function unitSwitch(current, onChange) {
 }
 
 // Одна плитка: название, значение и сравнение с прошлым периодом
-function tile(def, model, { wide, costUnit, onCostUnitChange }) {
+export function tile(def, model, { wide = false, costUnit = 1000, onCostUnitChange = () => {} } = {}) {
   const el = box(`tile${wide ? ' tile-wide' : ''}${def.tone ? ` tile-${def.tone}` : ''}`);
 
   const main = box('tile-main');
@@ -106,14 +119,14 @@ function renderSummary(model, { costUnit, onCostUnitChange }) {
 }
 
 // Подсказка и подробности под графиком (появляются по нажатию на столбец)
-function showHint(id) {
+export function showHint(id) {
   const el = $(id);
   el.hidden = false;
   el.replaceChildren(box('info-hint', 'Нажмите на столбец, чтобы увидеть подробности'));
 }
 
 // rows: [{ label, value, strong? }]
-function showInfo(id, title, rows) {
+export function showInfo(id, title, rows) {
   const items = [box('info-title', title)];
   for (const r of rows) {
     const row = box(r.strong ? 'info-row info-strong' : 'info-row');
@@ -229,7 +242,8 @@ function renderGroups(model) {
 }
 
 // opts.costUnit — 100 или 1000 (для плитки стоимости); opts.onCostUnitChange(unit) — смена переключателя
-export function renderStatsView(model, { costUnit = 1000, onCostUnitChange = () => {} } = {}) {
+// Общая шапка обоих режимов: стрелки месяца и строка с периодом
+export function renderStatsHeader(model) {
   const nav = model.monthNav;
   $('month-nav').hidden = !nav;
   if (nav) {
@@ -238,6 +252,10 @@ export function renderStatsView(model, { costUnit = 1000, onCostUnitChange = () 
     $('month-next').disabled = !nav.canNext;
   }
   $('stats-range').textContent = model.compareText ? `${model.rangeText} · ${model.compareText}` : model.rangeText;
+}
+
+export function renderStatsView(model, { costUnit = 1000, onCostUnitChange = () => {} } = {}) {
+  renderStatsHeader(model);
   renderSummary(model, { costUnit, onCostUnitChange });
   $('stats-empty').hidden = !model.isEmpty;
   $('stats-details').hidden = model.isEmpty;

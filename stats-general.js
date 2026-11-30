@@ -1,0 +1,134 @@
+// stats-general.js — подсчёты для режима «Общие расходы» на вкладке «Статистика».
+// Склеивает три источника в один список и считает по нему итоги, графики и разбивки.
+// Только данные на входе и результат на выходе: без экрана и без базы, поэтому всё проверяется тестами.
+import {
+  getPeriod, groupRanges, cumulativeByDay, rangeText, monthNavigation, amountOf,
+} from './stats.js';
+
+const round2 = (n) => Math.round(n * 100) / 100;
+const parse = (isoDate) => isoDate.split('-').map(Number);
+
+// Источники расходов. Порядок — порядок столбиков, плиток и строк списка.
+export const SOURCES = [
+  { key: 'car', label: 'Автомобиль' },
+  { key: 'daily', label: 'Ежедневные' },
+  { key: 'trips', label: 'Поездки' },
+];
+const sourceLabel = (key) => SOURCES.find((s) => s.key === key)?.label ?? key;
+
+// Приводит расходы всех разделов к одному виду: { date, amount (в злотых), source, categoryId, categoryName }
+// Поездки считаем по amount_base: он уже пересчитан в злотые по курсу самого расхода.
+export function buildGeneralItems({
+  carRecords = [], carCategories = [],
+  dailyExpenses = [], dailyCategories = [],
+  tripExpenses = [], tripCategories = [],
+}) {
+  const nameIn = (categories) => (id) => categories.find((c) => c.id === id)?.name ?? 'Без категории';
+  const car = nameIn(carCategories);
+  const daily = nameIn(dailyCategories);
+  const trips = nameIn(tripCategories);
+  return [
+    ...carRecords.map((r) => ({ date: r.date, amount: amountOf(r), source: 'car', categoryId: r.category_id, categoryName: car(r.category_id) })),
+    ...dailyExpenses.map((e) => ({ date: e.date, amount: e.amount, source: 'daily', categoryId: e.category_id, categoryName: daily(e.category_id) })),
+    ...tripExpenses.map((e) => ({ date: e.date, amount: e.amount_base, source: 'trips', categoryId: e.category_id, categoryName: trips(e.category_id) })),
+  ];
+}
+
+// Итоги за период по источникам: { car, daily, trips, total, count }
+export function summarizeGeneral(items, { from, to }) {
+  const sums = { car: 0, daily: 0, trips: 0 };
+  let count = 0;
+  for (const item of items) {
+    if (item.date < from || item.date > to) continue;
+    sums[item.source] += item.amount;
+    count++;
+  }
+  const car = round2(sums.car);
+  const daily = round2(sums.daily);
+  const trips = round2(sums.trips);
+  return { car, daily, trips, total: round2(car + daily + trips), count };
+}
+
+// Расходы по категориям за период, от большего к меньшему. Категории с одним названием в разных разделах
+// («Транспорт», «Прочее») остаются отдельными строками: у каждой подписан раздел.
+export function byGeneralCategory(items, { from, to }) {
+  const sums = new Map();
+  for (const item of items) {
+    if (item.date < from || item.date > to) continue;
+    const key = `${item.source}:${item.categoryId}`;
+    const entry = sums.get(key) ?? { key, name: item.categoryName, source: item.source, sourceLabel: sourceLabel(item.source), sum: 0 };
+    entry.sum += item.amount;
+    sums.set(key, entry);
+  }
+  const total = [...sums.values()].reduce((a, e) => a + e.sum, 0);
+  return [...sums.values()]
+    .map((e) => ({ key: e.key, name: e.name, source: e.source, sourceLabel: e.sourceLabel, amount: round2(e.sum), share: total > 0 ? (e.sum / total) * 100 : 0 }))
+    .filter((c) => c.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+}
+
+// Доли разделов в итоге периода (только те, где есть расходы), от большего к меньшему
+export function bySource(summary) {
+  return SOURCES
+    .map((s) => ({ key: s.key, label: s.label, amount: summary[s.key], share: summary.total > 0 ? (summary[s.key] / summary.total) * 100 : 0 }))
+    .filter((s) => s.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+}
+
+// ---------- Всё вместе: модель для экрана ----------
+
+// kind  — период ('month' | 'year' | 'lastYear' | 'all'); items — результат buildGeneralItems;
+// today — сегодня (ГГГГ-ММ-ДД); month — выбранный месяц ('2026-09') или null
+export function buildGeneralModel({ kind, items, today, month = null }) {
+  const firstDate = items.reduce((min, i) => (i.date < min ? i.date : min), today);
+  const period = getPeriod(kind, today, { firstDate, month });
+
+  const current = summarizeGeneral(items, period);
+  const previous = period.compare ? summarizeGeneral(items, period.compare) : null;
+
+  let chart;
+  let groups = [];
+  if (period.grouping === 'day') {
+    const [y, m] = parse(period.from);
+    const d = parse(period.to)[2]; // сколько дней показываем: до сегодня или весь месяц
+    const [py, pm] = parse(period.compare.from);
+    chart = {
+      type: 'cumulative',
+      currentLabel: period.title,
+      previousLabel: period.compare.title,
+      current: cumulativeByDay(items, y, m, d),
+      previous: cumulativeByDay(items, py, pm, new Date(py, pm, 0).getDate()),
+    };
+  } else {
+    groups = groupRanges(period.grouping, period.from, period.to).map((g) => ({ ...g, ...summarizeGeneral(items, g) }));
+    chart = {
+      type: 'bars',
+      labels: groups.map((g) => g.label),
+      car: groups.map((g) => g.car),
+      daily: groups.map((g) => g.daily),
+      trips: groups.map((g) => g.trips),
+    };
+  }
+
+  let text;
+  if (kind === 'all' && items.length === 0) text = 'Данных пока нет';
+  else if (kind === 'all') text = `Всё время: ${rangeText(period.from, period.to)}`;
+  else text = rangeText(period.from, period.to);
+
+  return {
+    kind,
+    grouping: period.grouping,
+    title: period.title,
+    rangeText: text,
+    compareText: period.compare ? `Сравнение: ${rangeText(period.compare.from, period.compare.to)}` : null,
+    compareTitle: period.compare ? period.compare.title : null,
+    current,
+    previous,
+    chart,
+    groups,
+    sources: bySource(current),
+    categories: byGeneralCategory(items, period),
+    isEmpty: current.count === 0 && (!previous || previous.count === 0),
+    monthNav: kind === 'month' ? monthNavigation(period.from.slice(0, 7), firstDate.slice(0, 7), today.slice(0, 7), period.title) : null,
+  };
+}

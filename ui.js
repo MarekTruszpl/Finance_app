@@ -28,22 +28,24 @@ function formatMoney(amount, currency = BASE_CURRENCY) {
 
 import { lockAxis, swipeDirection, neighborTab } from './swipe.js';
 
-// ---------- Переключатель "Ввод / Журнал / Статистика" ----------
+// ---------- Переключатель "Ввод / Журнал / Статистика / Поездки / Расходы" ----------
 const TABS = {
   entry: ['tab-entry', 'view-entry'],
   history: ['tab-history', 'view-history'],
   stats: ['tab-stats', 'view-stats'],
   trips: ['tab-trips', 'view-trips'],
+  daily: ['tab-daily', 'view-daily'],
 };
 
 let currentTab = 'entry';
 let editingNow = false;
 
-// Заголовок страницы: на вкладке поездок — «Путешествия» и без строки про пробег
+// Заголовок страницы: у поездок и ежедневных расходов свой, и строки про пробег там нет
+const TAB_TITLES = { trips: 'Путешествия', daily: 'Расходы' };
 function updateHeader() {
-  const trips = currentTab === 'trips';
-  $('app-title').textContent = trips ? 'Путешествия' : 'Автомобиль';
-  $('header-mileage').hidden = trips;
+  const title = TAB_TITLES[currentTab];
+  $('app-title').textContent = title ?? 'Автомобиль';
+  $('header-mileage').hidden = title !== undefined;
 }
 
 // Значок камеры (фото чека) нужен только на вкладке "Ввод" и только для новой записи
@@ -86,7 +88,13 @@ function slidePanels(oldPanel, newPanel, forward, scrollY) {
   finishSlide = finish;
 }
 
-// Показать вкладку: 'entry' | 'history' | 'stats'
+// Подписка на смену вкладки: нужна, чтобы обновлять статистику, когда на неё переходят
+const tabListeners = [];
+export function onTabChange(callback) {
+  tabListeners.push(callback);
+}
+
+// Показать вкладку: 'entry' | 'history' | 'stats' | 'trips' | 'daily'
 export function showTab(name) {
   const keys = Object.keys(TABS);
   const previous = currentTab;
@@ -110,9 +118,10 @@ export function showTab(name) {
     $(panelId).hidden = !active;
   }
   if (animate) slidePanels($(TABS[previous][1]), $(TABS[name][1]), forward, scrollY);
+  if (changed) for (const listener of tabListeners) listener(name);
 }
 
-// Свайп пальцем по экрану влево/вправо переключает вкладки (порядок: Ввод, Журнал, Статистика).
+// Свайп пальцем по экрану влево/вправо переключает вкладки (порядок: Ввод, Журнал, Статистика, Поездки, Расходы).
 // Слушаем весь экран, а не только блок с содержимым: иначе пустое место под коротким экраном не реагирует.
 // Экран переключается, как только палец прошёл достаточно по горизонтали, не дожидаясь, пока его отпустят.
 // Не срабатывает, если палец начал движение на поле, где вы сейчас печатаете (там жест двигает курсор),
@@ -226,7 +235,7 @@ export function setCurrencyEnabled(enabled) {
 
 // Деление на разряды прямо во время ввода: 100500 -> 100 500
 // Курсор возвращаем на то же место, чтобы можно было править число посередине.
-function attachNumberFormat(id, options) {
+export function attachNumberFormat(id, options) {
   const input = $(id);
   const significant = options.decimals === 0 ? /[^\d]/g : /[^\d.,]/g; // что считаем "значащим"
   input.addEventListener('input', () => {

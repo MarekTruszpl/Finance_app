@@ -6,7 +6,7 @@ import {
   getAllCategories, replaceAllData, getLastBackupAt, setLastBackupAt, addRecords, clearRecords,
   saveSnapshot, getSnapshots, requestPersistentStorage, getChangesSinceBackup, bumpChanges, resetChanges,
   getSnoozeUntil, setSnoozeUntil, getLastDailySnapshotDay, setLastDailySnapshotDay,
-  getCostUnit, setCostUnit,
+  getCostUnit, setCostUnit, getStatsScope, setStatsScope,
 } from './storage.js';
 import {
   today, parseNumber, validateRecord, validateCategory, getVisibleCategories,
@@ -21,8 +21,13 @@ import { recognizeReceipt, cancelRecognition, describeOcrError } from './ocr.js'
 import {
   showReceiptStatus, setReceiptBusy, toggleReceiptDebug, onReceiptPhoto, onReceiptShowText,
 } from './receipt-view.js';
-import { renderStatsView, readStatsPeriod, onStatsPeriodChange, onMonthNav } from './stats-view.js';
-import { initTrips, refreshTrips, getTripsData, getTripExpenseCount } from './trips-app.js';
+import {
+  renderStatsView, readStatsPeriod, onStatsPeriodChange, onMonthNav, onStatsScopeChange, setStatsScope as showStatsScope,
+} from './stats-view.js';
+import { buildGeneralItems, buildGeneralModel } from './stats-general.js';
+import { renderGeneralView } from './stats-general-view.js';
+import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories } from './trips-app.js';
+import { initDaily, refreshDaily, getDailyData, getDailyExpenseCount, getDailyCategories } from './daily-app.js';
 import * as ui from './ui.js';
 
 const SECTION = 'car';
@@ -42,6 +47,7 @@ let snapshotsOpen = false; // открыт ли список автокопий
 let statsMonth = null;    // выбранный на вкладке "Статистика" месяц ('2026-09'); null — текущий
 let statsModel = null;    // последние показанные данные статистики (там же доступные соседние месяцы)
 let costUnit = getCostUnit(); // стоимость без топлива показываем на 100 или на 1000 км
+let statsScope = getStatsScope(); // что показывает статистика: 'car' или 'general' (общие расходы)
 let ocrBusy = false;           // идёт распознавание фото чека
 let lastReceiptText = '';     // текст последнего чека (только в памяти; показывается в настройках для проверки)
 
@@ -127,7 +133,8 @@ async function reload() {
   allRecords = await getAllRecords();
   allCategories = await getAllCategories();
   records = await getRecords(SECTION);
-  await refreshTrips(); // поездки лежат в своих таблицах, но обновляются вместе со всем остальным
+  await refreshTrips(); // поездки и ежедневные расходы лежат в своих таблицах, но обновляются вместе со всем остальным
+  await refreshDaily();
   ui.renderStats({ lastMileage: getLastMileage(records) });
   refreshStats();
   refreshHistory();
@@ -365,7 +372,7 @@ async function handleCategoryAction() {
 async function handleBackup() {
   // Данные берём из памяти, а не из базы: окно "Поделиться" на телефоне открывается только
   // сразу по касанию, а чтение базы занимает время.
-  const backup = buildBackup(allCategories, allRecords, new Date(), getTripsData());
+  const backup = buildBackup(allCategories, allRecords, new Date(), { ...getTripsData(), ...getDailyData() });
   try {
     const saved = await ui.saveBackupFile(`finance-backup-${today()}.json`, JSON.stringify(backup, null, 2));
     if (!saved) return; // окно "Поделиться" закрыли, ничего не выбрав
@@ -414,8 +421,9 @@ async function handleRestore(file) {
     }
 
     const when = data.exportedAt ? ` от ${new Date(data.exportedAt).toLocaleDateString('ru-RU')}` : '';
-    const trips = `Поездок — ${check.summary.trips}, расходов поездок — ${check.summary.tripExpenses}.`;
-    const oldFormat = data.trips === undefined ? '\nКопия сделана до появления поездок: текущие поездки будут удалены.' : '';
+    const trips = `Поездок — ${check.summary.trips}, расходов поездок — ${check.summary.tripExpenses}.\nЕжедневных расходов — ${check.summary.dailyExpenses}.`;
+    const oldFormat = (data.trips === undefined ? '\nКопия сделана до появления поездок: текущие поездки будут удалены.' : '')
+      + (data.dailyExpenses === undefined ? '\nКопия сделана до появления раздела «Расходы»: текущие ежедневные расходы будут удалены.' : '');
     const question = `Копия${when}: записей — ${check.summary.records}, категорий — ${check.summary.categories}.\n${trips}${oldFormat}\n\n`
       + 'Все текущие данные будут заменены. Продолжить?';
     if (!ui.confirmAction(question)) return;
@@ -423,6 +431,7 @@ async function handleRestore(file) {
     await saveSnapshot('Перед восстановлением из файла', 'safety');
     await replaceAllData({
       categories: data.categories, records: data.records, trips: data.trips ?? [], tripExpenses: data.tripExpenses ?? [],
+      dailyExpenses: data.dailyExpenses ?? [],
     });
     resetChanges(); // данные теперь совпадают с файлом копии
     await refreshAfterReplace();
@@ -524,7 +533,7 @@ async function handleClearRecords() {
 // Автокопия "начала дня": перед первым изменением данных за день запоминаем, как всё было.
 async function ensureDailySnapshot() {
   try {
-    if (allRecords.length === 0 && getTripExpenseCount() === 0) return; // защищать пока нечего
+    if (allRecords.length === 0 && getTripExpenseCount() === 0 && getDailyExpenseCount() === 0) return; // защищать пока нечего
     if (getLastDailySnapshotDay() === today()) return;
     await saveSnapshot('Автокопия в начале дня', 'daily');
     setLastDailySnapshotDay(today());
@@ -547,7 +556,7 @@ function refreshReminder() {
     snoozed
       ? null
       : getBackupReminder({
-        recordCount: allRecords.length + getTripExpenseCount(),
+        recordCount: allRecords.length + getTripExpenseCount() + getDailyExpenseCount(),
         changes: getChangesSinceBackup(),
         lastBackupIso: getLastBackupAt(),
       }),
@@ -591,6 +600,9 @@ function closeSnapshotsPanel() {
 async function handleSnapshotRestore(snapshot) {
   const question = `Вернуть данные к копии от ${ui.formatDateTime(snapshot.createdAt)}?\n\n`
     + `Записей в копии: ${snapshot.counts.records}${snapshot.counts.trips === undefined ? '. Копия сделана до появления поездок: текущие поездки будут удалены' : `, поездок: ${snapshot.counts.trips}`}.\n`
+    + (snapshot.counts.dailyExpenses === undefined
+      ? 'Копия сделана до появления раздела «Расходы»: текущие ежедневные расходы будут удалены.\n'
+      : `Ежедневных расходов в копии: ${snapshot.counts.dailyExpenses}.\n`)
     + 'Текущие данные будут заменены, но перед этим приложение сохранит ещё одну автокопию.';
   if (!ui.confirmAction(question)) return;
 
@@ -609,8 +621,29 @@ async function handleSnapshotRestore(snapshot) {
 // ---------- Статистика ----------
 
 function refreshStats() {
+  showStatsScope(statsScope);
+  if (statsScope === 'general') {
+    // Общие расходы: автомобиль + ежедневные + поездки. Данные двух последних лежат в памяти их модулей
+    const items = buildGeneralItems({
+      carRecords: records, carCategories: categories,
+      dailyExpenses: getDailyData().dailyExpenses, dailyCategories: getDailyCategories(),
+      tripExpenses: getTripsData().tripExpenses, tripCategories: getTripCategories(),
+    });
+    statsModel = buildGeneralModel({ kind: readStatsPeriod(), month: statsMonth, items, today: today() });
+    renderGeneralView(statsModel);
+    return;
+  }
   statsModel = buildStatsModel({ kind: readStatsPeriod(), month: statsMonth, records, categories, today: today() });
   renderStatsView(statsModel, { costUnit, onCostUnitChange: handleCostUnitChange });
+}
+
+// Переключатель «Автомобиль / Общие расходы»: запоминаем выбор и возвращаемся к текущему месяцу
+function handleStatsScopeChange(scope) {
+  if (scope === statsScope) return;
+  statsScope = scope;
+  setStatsScope(scope);
+  statsMonth = null;
+  refreshStats();
 }
 
 // Переключатель "100 км / 1000 км" в плитке стоимости
@@ -776,6 +809,9 @@ function registerServiceWorker() {
 
     onStatsPeriodChange(handleStatsPeriodChange); // вкладка "Статистика"
     onMonthNav(handleMonthNav);
+    onStatsScopeChange(handleStatsScopeChange);
+    // Ежедневные расходы и поездки меняются на своих вкладках, поэтому статистику обновляем при переходе на неё
+    ui.onTabChange((name) => { if (name === 'stats') refreshStats(); });
     onHistoryChange(() => refreshHistory({ rebuildOptions: false }));
     onReceiptPhoto(handleReceiptPhoto);
     ui.onDiscard(handleDiscard);
@@ -783,6 +819,7 @@ function registerServiceWorker() {
 
     // Поездки: данные для копии берутся из trips-app.js, изменения попадают в напоминание о копии
     await initTrips({ beforeChange: ensureDailySnapshot, afterChange: noteChange });
+    await initDaily({ beforeChange: ensureDailySnapshot, afterChange: noteChange }); // то же для раздела «Расходы»
 
     // Напоминание о копии
     ui.onReminderSave(handleBackup);

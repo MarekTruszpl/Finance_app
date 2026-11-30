@@ -250,7 +250,7 @@ export function getLastMileageForGroup(records, categories, { fuel }) {
 
 // ---------- Резервная копия (JSON) ----------
 
-export function buildBackup(categories, records, now = new Date(), { trips = [], tripExpenses = [] } = {}) {
+export function buildBackup(categories, records, now = new Date(), { trips = [], tripExpenses = [], dailyExpenses = [] } = {}) {
   return {
     app: 'finance-app',
     schemaVersion: SCHEMA_VERSION,
@@ -259,12 +259,13 @@ export function buildBackup(categories, records, now = new Date(), { trips = [],
     records,
     trips,
     tripExpenses,
+    dailyExpenses,
   };
 }
 
 // Проверяет прочитанный из файла JSON до того, как он тронет данные приложения.
 // options.requiredSection — раздел, категории которого обязательно должны быть в копии.
-// Возвращает { ok, errors: [текст], summary: { records, categories } }.
+// Возвращает { ok, errors: [текст], summary: { records, categories, trips, tripExpenses, dailyExpenses } }.
 export function validateBackup(data, { requiredSection = null } = {}) {
   if (!data || typeof data !== 'object' || data.app !== 'finance-app') {
     return { ok: false, errors: ['Это не файл резервной копии этого приложения'] };
@@ -340,6 +341,23 @@ export function validateBackup(data, { requiredSection = null } = {}) {
     });
   }
 
+  // Ежедневные расходы (в копиях форматов 1 и 2 их нет — это нормально)
+  const dailyExpenses = data.dailyExpenses ?? [];
+  if (!Array.isArray(dailyExpenses)) {
+    problems.push('список ежедневных расходов');
+  } else {
+    const dailyIds = new Set();
+    dailyExpenses.forEach((e, i) => {
+      const ok = Boolean(e)
+        && Number.isInteger(e.id) && !dailyIds.has(e.id)
+        && typeof e.date === 'string' && isRealDate(e.date)
+        && categoryIds.has(e.category_id)
+        && Number.isFinite(e.amount) && e.amount > 0;
+      if (ok) dailyIds.add(e.id);
+      else problems.push(`расход №${i + 1}`);
+    });
+  }
+
   if (problems.length > 0) {
     const shown = problems.slice(0, 5).join(', ');
     const rest = problems.length > 5 ? ` и ещё ${problems.length - 5}` : '';
@@ -359,6 +377,7 @@ export function validateBackup(data, { requiredSection = null } = {}) {
       categories: data.categories.length,
       trips: Array.isArray(trips) ? trips.length : 0,
       tripExpenses: Array.isArray(tripExpenses) ? tripExpenses.length : 0,
+      dailyExpenses: Array.isArray(dailyExpenses) ? dailyExpenses.length : 0,
     },
   };
 }

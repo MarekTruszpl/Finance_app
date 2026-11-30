@@ -10,7 +10,7 @@ const iso = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
 const parse = (isoDate) => isoDate.split('-').map(Number); // '2026-10-15' -> [2026, 10, 15]
 const daysInMonth = (y, m) => new Date(y, m, 0).getDate();
 const round2 = (n) => Math.round(n * 100) / 100;
-const amountOf = (r) => r.amount_base ?? r.amount; // сумма в базовой валюте (zł)
+export const amountOf = (r) => r.amount_base ?? r.amount; // сумма в базовой валюте (zł)
 
 // ---------- Мелкие помощники ----------
 
@@ -32,7 +32,7 @@ export function niceScale(maxValue, tickCount = 4) {
 }
 
 // Текст периода: "1–15 октября 2026"
-function rangeText(from, to) {
+export function rangeText(from, to) {
   const [y1, m1, d1] = parse(from);
   const [y2, m2, d2] = parse(to);
   if (y1 === y2 && m1 === m2) {
@@ -260,7 +260,7 @@ export function shiftMonth(key, delta) {
   return `${Math.floor(index / 12)}-${pad2((index % 12) + 1)}`;
 }
 
-function monthNavigation(selected, firstMonth, currentMonth, title) {
+export function monthNavigation(selected, firstMonth, currentMonth, title) {
   return {
     title,
     canPrev: selected > firstMonth, // раньше первой записи листать незачем

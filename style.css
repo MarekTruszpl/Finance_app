@@ -699,6 +699,8 @@ body::before {
 .chip:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 .chip.chip-selected { font-weight: 600; color: var(--on-tint); background: var(--tint); }
 .chip-group .error { padding: 0 4px 8px; }
+/* Сумма расхода крупнее и жирнее остальных полей: 28px, то есть на 30% меньше итога месяца (40px) */
+#df-amount { height: 56px; font-size: 28px; font-weight: 700; }
 .daily-month { margin-top: 24px; }
 
 /* Переключатель «Автомобиль / Общие расходы» вверху статистики */

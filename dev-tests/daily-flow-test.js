@@ -187,5 +187,36 @@ await storage.replaceAllData({ categories: oldCats, records: [] });
 await daily.refreshDaily();
 ok((await storage.getDailyExpenses()).length === 0 && (await storage.getCategories('daily')).length === 11 && $('df-categories').children.length === 11, 'копия без раздела: расходов нет, категории созданы заново');
 
+// 12. Правка категорий (как в настройках): добавить, скрыть, вернуть, удалить
+const { validateCategory } = await import('./logic.js');
+async function reloadDaily() { await daily.refreshDaily(); }
+const sectionCats = async () => storage.getCategories('daily');
+const addV = validateCategory({ name: '  Питомцы ', kind: 'regular', section: 'daily' }, await sectionCats());
+ok(addV.ok && addV.category.name === 'Питомцы' && addV.category.section === 'daily', 'новая категория проходит проверку');
+ok(!validateCategory({ name: 'продукты', kind: 'regular', section: 'daily' }, await sectionCats()).ok, 'повтор названия (без учёта регистра) не проходит');
+await storage.saveCategory(addV.category);
+await reloadDaily();
+ok($('df-categories').children.length === 12 && chip('Питомцы'), 'новая категория появилась плиткой: ' + $('df-categories').children.length);
+ok((await storage.getAllCategories()).some((c) => c.name === 'Питомцы' && c.section === 'daily'), 'категория есть в общем списке для копии');
+chip('Питомцы').fire('click'); $('df-amount').value = '30';
+await $('daily-form').fireAsync('submit');
+const pet = (await sectionCats()).find((c) => c.name === 'Питомцы');
+ok((await storage.countCategoryUsage('daily', pet.id)) === 1 && (await storage.countCategoryUsage('daily', 99999)) === 0, 'счётчик использования категории раздела');
+await storage.saveCategory({ ...pet, archived: true });
+await reloadDaily();
+ok($('df-categories').children.length === 11 && !chip('Питомцы'), 'скрытая категория пропала из плиток');
+ok($('daily-list').children.some((li) => li.textContent.includes('Питомцы')), 'но расход со скрытой категорией остался в списке');
+$('daily-list').children.find((li) => li.textContent.includes('Питомцы')).fire('click');
+ok(chip('Питомцы') && selectedChips().join() === 'Питомцы', 'при изменении такого расхода его категория ещё видна');
+$('df-cancel').fire('click');
+await storage.saveCategory({ ...pet, archived: false });
+await reloadDaily();
+ok($('df-categories').children.length === 12 && chip('Питомцы'), 'возвращённая категория снова в плитках');
+const spare = { section: 'daily', name: 'Лишняя', kind: 'regular', archived: false };
+spare.id = await storage.saveCategory(spare);
+ok((await storage.countCategoryUsage('daily', spare.id)) === 0, 'у новой категории расходов нет — её можно удалить');
+await storage.deleteCategory(spare.id);
+ok(!(await sectionCats()).some((c) => c.name === 'Лишняя'), 'удаление убирает категорию');
+
 console.log(failed ? `Провалено ${failed} из ${total}` : `Проверок сценария расходов: ${total} из ${total} пройдено`);
 process.exit(failed ? 1 : 0);

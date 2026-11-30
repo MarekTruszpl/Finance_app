@@ -28,20 +28,21 @@ function formatMoney(amount, currency = BASE_CURRENCY) {
 
 import { lockAxis, swipeDirection, neighborTab } from './swipe.js';
 
-// ---------- Переключатель "Ввод / Журнал / Статистика / Поездки / Расходы" ----------
+// ---------- Переключатель вкладок: Расходы, Автомобиль (ввод), Журнал, Поездки, Аналитика ----------
+// Порядок ключей = порядок иконок слева направо = порядок свайпов
 const TABS = {
+  daily: ['tab-daily', 'view-daily'],
   entry: ['tab-entry', 'view-entry'],
   history: ['tab-history', 'view-history'],
-  stats: ['tab-stats', 'view-stats'],
   trips: ['tab-trips', 'view-trips'],
-  daily: ['tab-daily', 'view-daily'],
+  stats: ['tab-stats', 'view-stats'],
 };
 
-let currentTab = 'entry';
+let currentTab = 'daily'; // приложение открывается на «Расходах»
 let editingNow = false;
 
-// Заголовок страницы: у поездок и ежедневных расходов свой, и строки про пробег там нет
-const TAB_TITLES = { trips: 'Путешествия', daily: 'Расходы' };
+// Заголовок страницы: у поездок, расходов и аналитики свой, и строки про пробег там нет
+const TAB_TITLES = { trips: 'Путешествия', daily: 'Расходы', stats: 'Аналитика' };
 function updateHeader() {
   const title = TAB_TITLES[currentTab];
   $('app-title').textContent = title ?? 'Автомобиль';
@@ -193,6 +194,7 @@ export function initTabs() {
   for (const [key, [tabId]] of Object.entries(TABS)) {
     $(tabId).addEventListener('click', () => showTab(key));
   }
+  showTab(currentTab); // выставить заголовок, камеру и напоминание под стартовую вкладку
 }
 
 // ---------- Форма ----------
@@ -511,7 +513,7 @@ export function onCloseSettings(callback) {
 const KIND_LABELS = { fuel: 'Топливо', regular: 'Обычная' };
 const CATEGORY_FIELDS = ['name', 'kind'];
 
-export function renderCategoryList(categories, { selectedId = null, onSelect }) {
+export function renderCategoryList(categories, { selectedId = null, onSelect, showKind = true }) {
   const list = $('categories-list');
   list.replaceChildren();
 
@@ -533,7 +535,7 @@ export function renderCategoryList(categories, { selectedId = null, onSelect }) 
 
     const right = document.createElement('div');
     right.className = 'sub';
-    right.textContent = KIND_LABELS[c.kind] ?? '';
+    right.textContent = showKind ? (KIND_LABELS[c.kind] ?? '') : '';
 
     li.append(left, right);
     li.tabIndex = 0;
@@ -551,11 +553,14 @@ export function renderCategoryList(categories, { selectedId = null, onSelect }) 
 }
 
 // category — редактируемая категория или null (новая)
+// showKind — показывать выбор типа (только у автомобиля); placeholder — подсказка в поле названия
 // locked   — тип менять нельзя (у категории есть записи)
 // actionLabel — подпись красной кнопки ("Удалить категорию", "Скрыть категорию",
 //               "Вернуть в список") или null, если кнопка не нужна
-export function openCategoryEditor({ category, locked, actionLabel }) {
+export function openCategoryEditor({ category, locked, actionLabel, showKind = true, placeholder = 'Например, Мойка' }) {
   $('category-form').hidden = false;
+  $('cat-kind-row').hidden = !showKind;
+  $('cat-name').placeholder = placeholder;
   $('cat-banner').textContent = category ? 'Редактирование категории' : 'Новая категория';
   $('cat-name').value = category ? category.name : '';
   $('cat-kind').value = category ? category.kind : 'regular';
@@ -586,6 +591,16 @@ export function showCategoryErrors(errors) {
   }
   const first = CATEGORY_FIELDS.find((key) => errors[key]);
   if (first) $('cat-' + first).focus();
+}
+
+// Переключатель «Расходы / Автомобиль» над списком категорий: callback получает 'daily' или 'car'
+export function onCategorySectionChange(callback) {
+  $('catsec-daily').addEventListener('click', () => callback('daily'));
+  $('catsec-car').addEventListener('click', () => callback('car'));
+}
+export function setCategorySection(section) {
+  $('catsec-daily').setAttribute('aria-pressed', String(section === 'daily'));
+  $('catsec-car').setAttribute('aria-pressed', String(section === 'car'));
 }
 
 export function onAddCategory(callback) {
@@ -663,8 +678,9 @@ let reminderActive = false;
 
 // Плашка видна только на вкладке «Ввод»; на остальных вкладках о копии напоминает красная точка на шестерёнке
 function updateReminderVisibility() {
-  $('backup-reminder').hidden = !(reminderActive && currentTab === 'entry');
-  const dot = !reminderActive || currentTab === 'entry' ? false : true;
+  const reminderTab = currentTab === 'entry' || currentTab === 'daily'; // напоминание о копии видно там, где вводят данные
+  $('backup-reminder').hidden = !(reminderActive && reminderTab);
+  const dot = !reminderActive || reminderTab ? false : true;
   $('settings-badge').hidden = !dot;
   $('open-settings').setAttribute('aria-label', dot ? 'Настройки. Нужна резервная копия' : 'Настройки');
 }

@@ -100,6 +100,14 @@ export async function countRecordsByCategory(categoryId) {
   return db.records.where('category_id').equals(categoryId).count();
 }
 
+// Сколько записей используют категорию раздела: так решаем, можно ли её удалить или только скрыть.
+// Каждый раздел хранит свои записи в своей таблице.
+export async function countCategoryUsage(section, categoryId) {
+  if (section === 'daily') return db.daily_expenses.where('category_id').equals(categoryId).count();
+  if (section === 'travel') return db.trip_expenses.filter((e) => e.category_id === categoryId).count();
+  return countRecordsByCategory(categoryId);
+}
+
 // ---------- Резервная копия ----------
 
 export async function getAllCategories() {

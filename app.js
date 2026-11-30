@@ -2,7 +2,7 @@
 import { DEFAULT_CATEGORIES, BASE_CURRENCY, SECTIONS } from './defaults.js';
 import {
   getRecords, getAllRecords, saveRecord, deleteRecord,
-  getCategories, saveCategory, deleteCategory, countRecordsByCategory, seedCategoriesIfEmpty,
+  getCategories, saveCategory, deleteCategory, countCategoryUsage, seedCategoriesIfEmpty,
   getAllCategories, replaceAllData, getLastBackupAt, setLastBackupAt, addRecords, clearRecords,
   saveSnapshot, getSnapshots, requestPersistentStorage, getChangesSinceBackup, bumpChanges, resetChanges,
   getSnoozeUntil, setSnoozeUntil, getLastDailySnapshotDay, setLastDailySnapshotDay,
@@ -39,6 +39,8 @@ let categories = []; // все категории раздела, включая
 let editingId = null;         // id редактируемой записи; null — обычное добавление
 let editReturnTab = 'entry';  // куда вернуться после изменения, удаления или отмены: в Журнал, если запись открыли оттуда
 let categoryEditor = null; // { id, used } пока открыт редактор категории; id = null для новой
+let editorSection = 'car'; // чьи категории сейчас правим в настройках: 'car' или 'daily'
+let editorCategories = []; // категории этого раздела (все, включая скрытые)
 let pendingImport = null; // { text, fileName } выбранного CSV, пока открыт предпросмотр
 let importResult = null;   // результат prepareImport для предпросмотра
 let allCategories = [];   // категории всех разделов (для резервной копии и CSV)
@@ -261,16 +263,45 @@ function handleCurrencyChange() {
 
 // ---------- Настройки: категории ----------
 
+// Особенности разделов в редакторе: тип «Топливо / Обычная» есть только у автомобиля
+const EDITOR_INFO = {
+  car:   { showKind: true,  placeholder: 'Например, Мойка',   noun: 'Записи' },
+  daily: { showKind: false, placeholder: 'Например, Питомцы', noun: 'Расходы' },
+};
+
 function renderCategorySettings() {
-  ui.renderCategoryList(categories, {
+  ui.setCategorySection(editorSection);
+  ui.renderCategoryList(editorCategories, {
     selectedId: categoryEditor?.id ?? null,
     onSelect: handleCategorySelect,
+    showKind: EDITOR_INFO[editorSection].showKind,
   });
 }
 
-async function reloadCategories() {
-  categories = await getCategories(SECTION);
+// Загрузить категории выбранного раздела. Список всех категорий для резервной копии обновляем тоже:
+// иначе копия потеряла бы только что добавленную категорию, и её нельзя было бы восстановить.
+async function loadEditorCategories() {
+  editorCategories = await getCategories(editorSection);
+  if (editorSection === 'car') categories = editorCategories;
+  allCategories = await getAllCategories();
   renderCategorySettings();
+}
+
+// Расходы берут категории в свои плитки при загрузке: после правки обновляем нужный раздел
+async function refreshAfterCategoryChange() {
+  if (editorSection === 'daily') await refreshDaily();
+}
+
+async function handleCategorySectionChange(section) {
+  if (section === editorSection) return;
+  try {
+    closeCategoryEditor();
+    editorSection = section;
+    await loadEditorCategories();
+  } catch (err) {
+    console.error(err);
+    ui.showToast('Не удалось открыть категории.');
+  }
 }
 
 function closeCategoryEditor() {
@@ -279,9 +310,15 @@ function closeCategoryEditor() {
   renderCategorySettings();
 }
 
-function openSettings() {
+async function openSettings() {
   closeCategoryEditor();
   ui.showScreen('settings');
+  try {
+    await loadEditorCategories(); // данные могли измениться (например, после восстановления копии)
+  } catch (err) {
+    console.error(err);
+    ui.showToast('Не удалось загрузить категории.');
+  }
 }
 
 function closeSettings() {
@@ -293,18 +330,19 @@ function closeSettings() {
 
 function handleAddCategory() {
   categoryEditor = { id: null, used: 0 };
-  ui.openCategoryEditor({ category: null, locked: false, actionLabel: null });
+  ui.openCategoryEditor({ category: null, locked: false, actionLabel: null, ...EDITOR_INFO[editorSection] });
   renderCategorySettings();
 }
 
 async function handleCategorySelect(category) {
   try {
-    const used = await countRecordsByCategory(category.id);
+    const used = await countCategoryUsage(editorSection, category.id);
     categoryEditor = { id: category.id, used };
     ui.openCategoryEditor({
       category,
       locked: used > 0, // тип у категории с записями менять нельзя
       actionLabel: category.archived ? 'Вернуть в список' : used > 0 ? 'Скрыть категорию' : 'Удалить категорию',
+      ...EDITOR_INFO[editorSection],
     });
     renderCategorySettings();
   } catch (err) {
@@ -315,17 +353,18 @@ async function handleCategorySelect(category) {
 
 async function handleCategorySave() {
   if (!categoryEditor) return;
-  const input = { ...ui.readCategoryForm(), section: SECTION };
+  const input = { ...ui.readCategoryForm(), section: editorSection };
   if (categoryEditor.id !== null) input.id = categoryEditor.id;
 
-  const result = validateCategory(input, categories, categoryEditor.used > 0);
+  const result = validateCategory(input, editorCategories, categoryEditor.used > 0);
   ui.showCategoryErrors(result.errors);
   if (!result.ok) return;
 
   try {
     await saveCategory(result.category);
     noteChange();
-    await reloadCategories();
+    await loadEditorCategories();
+    await refreshAfterCategoryChange();
     closeCategoryEditor();
     ui.showToast('Сохранено');
   } catch (err) {
@@ -336,7 +375,7 @@ async function handleCategorySave() {
 
 // Красная кнопка редактора: удалить (нет записей), скрыть (есть записи) или вернуть (скрытая)
 async function handleCategoryAction() {
-  const category = findCategory(categoryEditor?.id);
+  const category = editorCategories.find((c) => c.id === categoryEditor?.id);
   if (!category) return;
 
   try {
@@ -344,12 +383,12 @@ async function handleCategoryAction() {
       await saveCategory({ ...category, archived: false });
       ui.showToast('Категория возвращена в список');
     } else {
-      if (categories.filter((c) => !c.archived).length <= 1) {
+      if (editorCategories.filter((c) => !c.archived).length <= 1) {
         ui.showToast('Нужна хотя бы одна видимая категория');
         return;
       }
       if (categoryEditor.used > 0) {
-        if (!ui.confirmAction(`Скрыть «${category.name}»? Записи останутся в истории, но выбрать категорию в форме будет нельзя.`)) return;
+        if (!ui.confirmAction(`Скрыть «${category.name}»? ${EDITOR_INFO[editorSection].noun} останутся в истории, но выбрать категорию в форме будет нельзя.`)) return;
         await saveCategory({ ...category, archived: true });
         ui.showToast('Категория скрыта');
       } else {
@@ -359,7 +398,8 @@ async function handleCategoryAction() {
       }
     }
     noteChange();
-    await reloadCategories();
+    await loadEditorCategories();
+    await refreshAfterCategoryChange();
     closeCategoryEditor();
   } catch (err) {
     console.error(err);
@@ -579,6 +619,7 @@ async function refreshAfterReplace() {
   closeCategoryEditor();
   exitEditMode();
   await reload();
+  await loadEditorCategories();
   if (snapshotsOpen) await showSnapshotsPanel();
 }
 
@@ -790,6 +831,7 @@ function registerServiceWorker() {
     ui.onOpenSettings(openSettings);
     ui.onCloseSettings(closeSettings);
     ui.onAddCategory(handleAddCategory);
+    ui.onCategorySectionChange(handleCategorySectionChange);
     ui.onCategorySubmit(handleCategorySave);
     ui.onCategoryCancel(closeCategoryEditor);
     ui.onCategoryAction(handleCategoryAction);

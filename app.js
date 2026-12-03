@@ -12,6 +12,7 @@ import {
   today, parseNumber, validateRecord, validateCategory, getVisibleCategories,
   getLastMileage, getLastMileageForGroup, getFuelMileageInfo, getLastRate, convertToBase,
   daysSince, STALE_RATE_DAYS, describeMissingFields, buildBackup, validateBackup, buildCsv, getBackupReminder,
+  TILE_NAME_MAX, TILE_WORD_MAX,
 } from './logic.js';
 import { prepareImport, describeImport } from './importer.js';
 import { buildStatsModel, buildHistory, getHistoryOptions } from './stats.js';
@@ -49,7 +50,7 @@ let snapshotsOpen = false; // открыт ли список автокопий
 let statsMonth = null;    // выбранный на вкладке "Статистика" месяц ('2026-09'); null — текущий
 let statsModel = null;    // последние показанные данные статистики (там же доступные соседние месяцы)
 let costUnit = getCostUnit(); // стоимость без топлива показываем на 100 или на 1000 км
-let statsScope = getStatsScope(); // что показывает статистика: 'car' или 'general' (общие расходы)
+let statsScope = getStatsScope(); // что показывает аналитика: 'all' (все), 'car', 'trips' или 'daily'
 let ocrBusy = false;           // идёт распознавание фото чека
 let lastReceiptText = '';     // текст последнего чека (только в памяти; показывается в настройках для проверки)
 
@@ -264,9 +265,13 @@ function handleCurrencyChange() {
 // ---------- Настройки: категории ----------
 
 // Особенности разделов в редакторе: тип «Топливо / Обычная» есть только у автомобиля
+// У расходов название идёт на плитку одного размера, поэтому оно короче
 const EDITOR_INFO = {
-  car:   { showKind: true,  placeholder: 'Например, Мойка',   noun: 'Записи' },
-  daily: { showKind: false, placeholder: 'Например, Питомцы', noun: 'Расходы' },
+  car:   { showKind: true,  placeholder: 'Например, Мойка',   noun: 'Записи', maxLength: 40 },
+  daily: {
+    showKind: false, placeholder: 'Например, Питомцы', noun: 'Расходы', maxLength: TILE_NAME_MAX,
+    nameHint: `Название будет на плитке, лучше покороче: до ${TILE_NAME_MAX} символов, каждое слово до ${TILE_WORD_MAX} букв.`,
+  },
 };
 
 function renderCategorySettings() {
@@ -663,14 +668,14 @@ async function handleSnapshotRestore(snapshot) {
 
 function refreshStats() {
   showStatsScope(statsScope);
-  if (statsScope === 'general') {
-    // Общие расходы: автомобиль + ежедневные + поездки. Данные двух последних лежат в памяти их модулей
+  if (statsScope !== 'car') {
+    // Все расходы вместе или один раздел (поездки / расходы): автомобиль + ежедневные + поездки. Данные двух последних лежат в памяти их модулей
     const items = buildGeneralItems({
       carRecords: records, carCategories: categories,
       dailyExpenses: getDailyData().dailyExpenses, dailyCategories: getDailyCategories(),
       tripExpenses: getTripsData().tripExpenses, tripCategories: getTripCategories(),
     });
-    statsModel = buildGeneralModel({ kind: readStatsPeriod(), month: statsMonth, items, today: today() });
+    statsModel = buildGeneralModel({ kind: readStatsPeriod(), month: statsMonth, items, today: today(), only: statsScope === 'all' ? null : statsScope });
     renderGeneralView(statsModel);
     return;
   }
@@ -678,7 +683,7 @@ function refreshStats() {
   renderStatsView(statsModel, { costUnit, onCostUnitChange: handleCostUnitChange });
 }
 
-// Переключатель «Автомобиль / Общие расходы»: запоминаем выбор и возвращаемся к текущему месяцу
+// Переключатель «Все / Авто / Поездки / Расходы»: запоминаем выбор и возвращаемся к текущему месяцу
 function handleStatsScopeChange(scope) {
   if (scope === statsScope) return;
   statsScope = scope;

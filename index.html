@@ -63,6 +63,11 @@
       <div id="panels">
       <!-- ===== Экран ввода ===== -->
       <section id="view-entry" role="tabpanel" aria-labelledby="tab-entry" hidden>
+        <!-- Автомобиль: ввод и журнал — две страницы одного раздела -->
+        <div class="scope-switch" role="group" aria-label="Страница раздела «Автомобиль»">
+          <button type="button" class="scope-btn" id="cv-entry-input" aria-pressed="true">Ввод</button>
+          <button type="button" class="scope-btn" id="cv-entry-journal" aria-pressed="false">Журнал</button>
+        </div>
         <!-- Результат распознавания чека: ход работы и предупреждения. Фото обрабатывается на телефоне и нигде не сохраняется -->
         <p id="receipt-status" class="receipt-note" role="status" aria-live="polite" hidden></p>
         <input type="file" id="receipt-file" accept="image/*" capture="environment" hidden>
@@ -138,7 +143,12 @@
       </section>
 
       <!-- ===== Журнал: записи списком; нажатие на запись открывает её на изменение ===== -->
-      <section id="view-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+      <section id="view-history" role="tabpanel" aria-labelledby="tab-entry" hidden>
+        <!-- Автомобиль: ввод и журнал — две страницы одного раздела -->
+        <div class="scope-switch" role="group" aria-label="Страница раздела «Автомобиль»">
+          <button type="button" class="scope-btn" id="cv-history-input" aria-pressed="false">Ввод</button>
+          <button type="button" class="scope-btn" id="cv-history-journal" aria-pressed="true">Журнал</button>
+        </div>
         <div class="group">
           <div class="row">
             <label for="history-category">Категория</label>
@@ -146,15 +156,17 @@
           </div>
         </div>
         <p class="footer" id="history-summary"></p>
-        <ul id="history-list" class="group records"></ul>
+        <ul id="history-list" class="timeline"></ul>
       </section>
 
       <!-- ===== Экран статистики (графики добавим на этапе 8) ===== -->
       <section id="view-stats" role="tabpanel" aria-labelledby="tab-stats" hidden>
-        <!-- Что показывать: только автомобиль или все расходы вместе -->
+        <!-- Что показывать: все расходы вместе или отдельно один раздел -->
         <div class="scope-switch" role="group" aria-label="Что показывать">
-          <button type="button" class="scope-btn" id="scope-car" aria-pressed="true">Автомобиль</button>
-          <button type="button" class="scope-btn" id="scope-general" aria-pressed="false">Общие расходы</button>
+          <button type="button" class="scope-btn" id="scope-all" aria-pressed="true">Все</button>
+          <button type="button" class="scope-btn" id="scope-car" aria-pressed="false">Авто</button>
+          <button type="button" class="scope-btn" id="scope-trips" aria-pressed="false">Поездки</button>
+          <button type="button" class="scope-btn" id="scope-daily" aria-pressed="false">Расходы</button>
         </div>
         <div class="group">
           <div class="row">
@@ -222,8 +234,10 @@
               <div class="chart-info" id="gen-chart-info" aria-live="polite"></div>
             </div>
 
-            <h2>По разделам</h2>
-            <ul id="gen-sources" class="group records"></ul>
+            <div id="gen-sources-block">
+              <h2>По разделам</h2>
+              <ul id="gen-sources" class="group records"></ul>
+            </div>
 
             <h2>По категориям</h2>
             <ul id="gen-categories" class="group records"></ul>
@@ -366,9 +380,9 @@
               <p class="error" id="error-df-amount"></p>
             </div>
           </div>
-          <!-- Категории плитками: одно нажатие. Сами плитки создаёт daily-view.js -->
+          <!-- Категории плитками одного размера: значок и название. Сами плитки создаёт daily-view.js -->
           <div class="group chip-group">
-            <div class="chips" id="df-categories" role="group" aria-label="Категория" aria-describedby="error-df-categories"></div>
+            <div class="cat-grid" id="df-categories" role="group" aria-label="Категория" aria-describedby="error-df-categories"></div>
             <p class="error" id="error-df-categories"></p>
           </div>
           <div class="group">
@@ -428,14 +442,6 @@
             <path d="M7 14h.01M17 14h.01M5 18v2M19 18v2"/>
           </svg>
         </button>
-        <button type="button" class="tab" role="tab" id="tab-history" aria-controls="view-history" aria-selected="false" aria-label="Журнал автомобиля" title="Журнал автомобиля">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M9 6h11M9 12h11M9 18h11"/>
-            <circle cx="4.5" cy="6" r="1" fill="currentColor"/>
-            <circle cx="4.5" cy="12" r="1" fill="currentColor"/>
-            <circle cx="4.5" cy="18" r="1" fill="currentColor"/>
-          </svg>
-        </button>
         <button type="button" class="tab" role="tab" id="tab-trips" aria-controls="view-trips" aria-selected="false" aria-label="Поездки" title="Поездки">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <rect x="3" y="7" width="18" height="13" rx="2"/>
@@ -480,7 +486,8 @@
         <div class="group">
           <div class="row">
             <label for="cat-name">Название</label>
-            <input type="text" id="cat-name" maxlength="40" placeholder="Например, Мойка" autocomplete="off" aria-describedby="error-cat-name">
+            <input type="text" id="cat-name" maxlength="40" placeholder="Например, Мойка" autocomplete="off" aria-describedby="cat-name-hint error-cat-name">
+            <p class="hint" id="cat-name-hint" hidden></p>
             <p class="error" id="error-cat-name"></p>
           </div>
           <div class="row" id="cat-kind-row">

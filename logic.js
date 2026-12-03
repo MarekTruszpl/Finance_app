@@ -185,6 +185,13 @@ export function getVisibleCategories(categories, keepId = null) {
   return categories.filter((c) => !c.archived || c.id === keepId);
 }
 
+// Названия категорий расходов показываются на плитках одного размера, поэтому они короче обычных:
+// не больше TILE_NAME_MAX символов, а любое слово не длиннее TILE_WORD_MAX букв.
+export const TILE_NAME_MAX = 24;
+export const TILE_WORD_MAX = 12;
+// Самое длинное слово названия (дефисные слова вроде «Кафе-бар» считаются одним словом)
+export const longestWord = (name) => String(name ?? '').split(/\s+/).reduce((best, w) => (w.length > best.length ? w : best), '');
+
 // input      — { id?, section, name, kind } из формы настроек
 // categories — все категории раздела (для проверки на повтор названия)
 // hasRecords — есть ли записи у редактируемой категории
@@ -194,8 +201,13 @@ export function validateCategory(input, categories, hasRecords = false) {
   const name = String(input.name ?? '').trim().replace(/\s+/g, ' ');
   const existing = categories.find((c) => c.id === input.id);
 
+  const onTiles = input.section === 'daily'; // эти категории выбирают плитками
   if (!name) {
     errors.name = 'Введите название';
+  } else if (onTiles && name.length > TILE_NAME_MAX) {
+    errors.name = `Не длиннее ${TILE_NAME_MAX} символов: название должно поместиться на плитке`;
+  } else if (onTiles && longestWord(name).length > TILE_WORD_MAX) {
+    errors.name = `Слово «${longestWord(name)}» слишком длинное: до ${TILE_WORD_MAX} букв, иначе оно не поместится на плитке`;
   } else if (name.length > 40) {
     errors.name = 'Не длиннее 40 символов';
   } else if (categories.some((c) => c.id !== input.id && c.section === input.section

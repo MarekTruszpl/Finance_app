@@ -11,3 +11,4 @@ node ui-slide-test.js
 node trips-flow-test.js
 node daily-flow-test.js
 node stats-general-flow-test.js
+node history-view-test.js

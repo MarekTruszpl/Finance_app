@@ -34,7 +34,15 @@ export function buildGeneralItems({
   ];
 }
 
-// Итоги за период по источникам: { car, daily, trips, total, count }
+// Сколько дней в периоде (обе границы входят)
+const daysBetween = (from, to) => {
+  const [y1, m1, d1] = parse(from);
+  const [y2, m2, d2] = parse(to);
+  return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000) + 1;
+};
+
+// Итоги за период по источникам: { car, daily, trips, total, count, days, perDay, average }
+// perDay — в среднем за день периода, average — средняя сумма одного расхода
 export function summarizeGeneral(items, { from, to }) {
   const sums = { car: 0, daily: 0, trips: 0 };
   let count = 0;
@@ -46,7 +54,9 @@ export function summarizeGeneral(items, { from, to }) {
   const car = round2(sums.car);
   const daily = round2(sums.daily);
   const trips = round2(sums.trips);
-  return { car, daily, trips, total: round2(car + daily + trips), count };
+  const total = round2(car + daily + trips);
+  const days = Math.max(1, daysBetween(from, to));
+  return { car, daily, trips, total, count, days, perDay: round2(total / days), average: count > 0 ? round2(total / count) : 0 };
 }
 
 // Расходы по категориям за период, от большего к меньшему. Категории с одним названием в разных разделах
@@ -78,8 +88,10 @@ export function bySource(summary) {
 // ---------- Всё вместе: модель для экрана ----------
 
 // kind  — период ('month' | 'year' | 'lastYear' | 'all'); items — результат buildGeneralItems;
-// today — сегодня (ГГГГ-ММ-ДД); month — выбранный месяц ('2026-09') или null
-export function buildGeneralModel({ kind, items, today, month = null }) {
+// today — сегодня (ГГГГ-ММ-ДД); month — выбранный месяц ('2026-09') или null;
+// only  — показать один раздел ('car' | 'daily' | 'trips'); null — все вместе
+export function buildGeneralModel({ kind, items: allItems, today, month = null, only = null }) {
+  const items = only ? allItems.filter((i) => i.source === only) : allItems;
   const firstDate = items.reduce((min, i) => (i.date < min ? i.date : min), today);
   const period = getPeriod(kind, today, { firstDate, month });
 
@@ -117,6 +129,7 @@ export function buildGeneralModel({ kind, items, today, month = null }) {
 
   return {
     kind,
+    only,
     grouping: period.grouping,
     title: period.title,
     rangeText: text,
@@ -126,7 +139,7 @@ export function buildGeneralModel({ kind, items, today, month = null }) {
     previous,
     chart,
     groups,
-    sources: bySource(current),
+    sources: only ? [] : bySource(current), // у одного раздела разбивки по разделам нет
     categories: byGeneralCategory(items, period),
     isEmpty: current.count === 0 && (!previous || previous.count === 0),
     monthNav: kind === 'month' ? monthNavigation(period.from.slice(0, 7), firstDate.slice(0, 7), today.slice(0, 7), period.title) : null,

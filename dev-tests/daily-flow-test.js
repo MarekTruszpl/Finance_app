@@ -59,11 +59,12 @@ class El {
 }
 const els = {};
 const getEl = (id) => (els[id] ??= Object.assign(new El(id), { previousElementSibling: new El(id + '-label') }));
-globalThis.document = { getElementById: getEl, createElement: (tag) => Object.assign(new El(tag), { tag }), addEventListener() {}, activeElement: null };
+globalThis.document = { getElementById: getEl, createElement: (tag) => Object.assign(new El(tag), { tag }), createElementNS: (ns, tag) => Object.assign(new El(tag), { tag }), addEventListener() {}, activeElement: null };
 let confirmAnswer = true;
 globalThis.window = { scrollTo() {}, scrollY: 0, matchMedia: () => ({ matches: false }), confirm: () => confirmAnswer, innerWidth: 390 };
 globalThis.confirm = () => confirmAnswer;
-globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const meta = new Map();
+globalThis.localStorage = { getItem: (k) => meta.get(k) ?? null, setItem: (k, v) => meta.set(k, String(v)), removeItem: (k) => meta.delete(k) };
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 const storage = await import('./storage.js');
@@ -72,8 +73,9 @@ const { buildBackup, validateBackup, today } = await import('./logic.js');
 const { shiftMonth, monthOf } = await import('./daily.js');
 const $ = getEl;
 
-const chip = (name) => $('df-categories').children.find((b) => b.textContent === name);
-const selectedChips = () => $('df-categories').children.filter((b) => b.attrs['aria-pressed'] === 'true').map((b) => b.textContent);
+const nameOf = (b) => b.children.find((c) => c.className === 'cat-name').textContent; // название внутри плитки
+const chip = (name) => $('df-categories').children.find((b) => nameOf(b) === name);
+const selectedChips = () => $('df-categories').children.filter((b) => b.attrs['aria-pressed'] === 'true').map(nameOf);
 const toast = $('toast');
 let changes = 0, before = 0;
 await daily.initDaily({ beforeChange: async () => { before++; }, afterChange: () => { changes++; } });
@@ -90,6 +92,13 @@ ok($('daily-month-title').textContent.length > 0 && $('daily-month-next').disabl
 ok($('daily-list').children[0].className === 'empty' && $('daily-sub').textContent === 'В этом месяце расходов нет', 'пустой месяц: подсказка');
 await storage.seedSectionCategoriesIfMissing('daily', [{ section: 'daily', name: 'X', kind: 'regular' }]);
 ok((await storage.getCategories('daily')).length === 11, 'повторный запуск не дублирует категории');
+
+// Плитки: у каждой значок и название, неизвестные категории получают общий значок
+ok($('df-categories').children.every((b) => b.className === 'cat-tile' && b.children[0].className === 'cat-icon' && b.children[0].children[0].tag === 'svg'), 'у каждой плитки есть значок');
+ok($('df-categories').children.every((b) => b.children[0].children[0].children.length >= 1), 'значки нарисованы');
+
+ok($('df-categories').children.every((b) => b.title === nameOf(b)), 'у каждой плитки полное название в подсказке (title)');
+ok($('df-categories').children.every((b) => !b.cls.has('cat-long')), 'у стандартных категорий мелкий шрифт не нужен');
 
 // 2. Пустая форма не сохраняется
 await $('daily-form').fireAsync('submit');
@@ -129,7 +138,7 @@ ok(!toast.classList.contains('has-action') && $('df-banner').hidden === true, '�
 for (let i = 0; i < 2; i++) {
   chip('Транспорт').fire('click'); $('df-amount').value = '4'; await $('daily-form').fireAsync('submit');
 }
-ok($('df-categories').children[0].textContent === 'Транспорт' && $('df-categories').children[1].textContent === 'Продукты', 'частые категории первыми: ' + $('df-categories').children.slice(0, 2).map((b) => b.textContent).join());
+ok(nameOf($('df-categories').children[0]) === 'Транспорт' && nameOf($('df-categories').children[1]) === 'Продукты', 'частые категории первыми: ' + $('df-categories').children.slice(0, 2).map(nameOf).join());
 
 // 7. Другой месяц
 chip('Дети').fire('click'); $('df-amount').value = '300'; $('df-date').value = prevMonth + '-15';
@@ -217,6 +226,22 @@ spare.id = await storage.saveCategory(spare);
 ok((await storage.countCategoryUsage('daily', spare.id)) === 0, 'у новой категории расходов нет — её можно удалить');
 await storage.deleteCategory(spare.id);
 ok(!(await sectionCats()).some((c) => c.name === 'Лишняя'), 'удаление убирает категорию');
+
+// Старая категория с длинным словом (добавленная до ограничения): плитка берёт мелкий шрифт
+const longCat = { section: 'daily', name: 'Электричество', kind: 'regular', archived: false };
+longCat.id = await storage.saveCategory(longCat);
+await reloadDaily();
+ok(chip('Электричество').cls.has('cat-long') && !chip('Питомцы').cls.has('cat-long'), 'у плитки с длинным словом мелкий шрифт, у остальных обычный');
+await storage.deleteCategory(longCat.id);
+await reloadDaily();
+
+// 13. Режим аналитики запоминается
+ok(storage.getStatsScope() === 'all', 'по умолчанию аналитика показывает всё');
+for (const scope of ['car', 'trips', 'daily', 'all']) { storage.setStatsScope(scope); ok(storage.getStatsScope() === scope, `режим «${scope}» запоминается`); }
+storage.setStatsScope('мусор');
+ok(storage.getStatsScope() === 'all', 'неизвестное значение превращается в «всё»');
+meta.set('finance_stats_scope', 'general');
+ok(storage.getStatsScope() === 'all', 'прежнее значение «general» читается как «всё»');
 
 console.log(failed ? `Провалено ${failed} из ${total}` : `Проверок сценария расходов: ${total} из ${total} пройдено`);
 process.exit(failed ? 1 : 0);

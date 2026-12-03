@@ -28,17 +28,19 @@ function formatMoney(amount, currency = BASE_CURRENCY) {
 
 import { lockAxis, swipeDirection, neighborTab } from './swipe.js';
 
-// ---------- Переключатель вкладок: Расходы, Автомобиль (ввод), Журнал, Поездки, Аналитика ----------
-// Порядок ключей = порядок иконок слева направо = порядок свайпов
+// ---------- Переключатель вкладок: Расходы, Автомобиль, Поездки, Аналитика ----------
+// Порядок ключей = порядок страниц при свайпе. У «Автомобиля» две страницы (ввод и журнал) и одна иконка,
+// поэтому у обеих страниц общая кнопка tab-entry.
 const TABS = {
   daily: ['tab-daily', 'view-daily'],
   entry: ['tab-entry', 'view-entry'],
-  history: ['tab-history', 'view-history'],
+  history: ['tab-entry', 'view-history'],
   trips: ['tab-trips', 'view-trips'],
   stats: ['tab-stats', 'view-stats'],
 };
 
 let currentTab = 'daily'; // приложение открывается на «Расходах»
+let lastCarPage = 'entry'; // какая страница «Автомобиля» была открыта последней: иконка возвращает на неё
 let editingNow = false;
 
 // Заголовок страницы: у поездок, расходов и аналитики свой, и строки про пробег там нет
@@ -112,17 +114,21 @@ export function showTab(name) {
   updateReminderVisibility();
   updateHeader();
   if (name !== 'entry') showErrors({}); // красные подсказки не должны «залипать» после ухода с вкладки
-  for (const [key, [tabId, panelId]] of Object.entries(TABS)) {
-    const active = key === name;
-    $(tabId).setAttribute('aria-selected', String(active));
+  if (name === 'entry' || name === 'history') lastCarPage = name;
+  for (const [key, [, panelId]] of Object.entries(TABS)) {
     if (!changed && finishSlide) continue; // повторный вызов для той же вкладки не должен ломать идущую анимацию
-    $(panelId).hidden = !active;
+    $(panelId).hidden = key !== name;
+  }
+  // Иконка подсвечена, если открыта любая из её страниц
+  for (const tabId of new Set(Object.values(TABS).map(([id]) => id))) {
+    const pages = Object.keys(TABS).filter((key) => TABS[key][0] === tabId);
+    $(tabId).setAttribute('aria-selected', String(pages.includes(name)));
   }
   if (animate) slidePanels($(TABS[previous][1]), $(TABS[name][1]), forward, scrollY);
   if (changed) for (const listener of tabListeners) listener(name);
 }
 
-// Свайп пальцем по экрану влево/вправо переключает вкладки (порядок: Ввод, Журнал, Статистика, Поездки, Расходы).
+// Свайп пальцем по экрану влево/вправо переключает страницы (порядок: Расходы, Ввод, Журнал, Поездки, Аналитика).
 // Слушаем весь экран, а не только блок с содержимым: иначе пустое место под коротким экраном не реагирует.
 // Экран переключается, как только палец прошёл достаточно по горизонтали, не дожидаясь, пока его отпустят.
 // Не срабатывает, если палец начал движение на поле, где вы сейчас печатаете (там жест двигает курсор),
@@ -191,8 +197,17 @@ export function initTabBarKeyboardHiding() {
 }
 
 export function initTabs() {
-  for (const [key, [tabId]] of Object.entries(TABS)) {
-    $(tabId).addEventListener('click', () => showTab(key));
+  for (const tabId of new Set(Object.values(TABS).map(([id]) => id))) {
+    const pages = Object.keys(TABS).filter((key) => TABS[key][0] === tabId);
+    $(tabId).addEventListener('click', () => {
+      if (pages.includes(currentTab)) return; // уже на этой иконке
+      showTab(pages.includes(lastCarPage) ? lastCarPage : pages[0]); // у «Автомобиля» — на последнюю открытую страницу
+    });
+  }
+  // Переключатель «Ввод / Журнал» вверху обеих страниц автомобиля
+  for (const prefix of ['cv-entry', 'cv-history']) {
+    $(prefix + '-input').addEventListener('click', () => showTab('entry'));
+    $(prefix + '-journal').addEventListener('click', () => showTab('history'));
   }
   showTab(currentTab); // выставить заголовок, камеру и напоминание под стартовую вкладку
 }
@@ -553,14 +568,18 @@ export function renderCategoryList(categories, { selectedId = null, onSelect, sh
 }
 
 // category — редактируемая категория или null (новая)
-// showKind — показывать выбор типа (только у автомобиля); placeholder — подсказка в поле названия
+// showKind — показывать выбор типа (только у автомобиля); placeholder — подсказка в поле названия;
+// maxLength — предел длины названия; nameHint — пояснение под полем (например, про плитки), пусто — не показывать
 // locked   — тип менять нельзя (у категории есть записи)
 // actionLabel — подпись красной кнопки ("Удалить категорию", "Скрыть категорию",
 //               "Вернуть в список") или null, если кнопка не нужна
-export function openCategoryEditor({ category, locked, actionLabel, showKind = true, placeholder = 'Например, Мойка' }) {
+export function openCategoryEditor({ category, locked, actionLabel, showKind = true, placeholder = 'Например, Мойка', maxLength = 40, nameHint = '' }) {
   $('category-form').hidden = false;
   $('cat-kind-row').hidden = !showKind;
   $('cat-name').placeholder = placeholder;
+  $('cat-name').maxLength = maxLength;
+  $('cat-name-hint').textContent = nameHint;
+  $('cat-name-hint').hidden = !nameHint;
   $('cat-banner').textContent = category ? 'Редактирование категории' : 'Новая категория';
   $('cat-name').value = category ? category.name : '';
   $('cat-kind').value = category ? category.kind : 'regular';

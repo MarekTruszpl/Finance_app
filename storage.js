@@ -295,13 +295,17 @@ export function setLastDailySnapshotDay(day) {
   writeMeta(DAILY_KEY, day);
 }
 
-// Что показывать на вкладке «Статистика»: 'car' (автомобиль) или 'general' (общие расходы)
+// Что показывать на вкладке «Аналитика»: 'all' (все расходы), 'car' (автомобиль), 'trips' (поездки) или 'daily' (расходы).
+// Раньше хранилось 'general' (общие расходы): теперь это 'all'. Если ничего не выбрано, показываем всё.
 const STATS_SCOPE_KEY = 'finance_stats_scope';
+const STATS_SCOPES = ['all', 'car', 'trips', 'daily'];
 export function getStatsScope() {
-  return readMeta(STATS_SCOPE_KEY) === 'general' ? 'general' : 'car';
+  const saved = readMeta(STATS_SCOPE_KEY);
+  if (saved === 'general') return 'all';
+  return STATS_SCOPES.includes(saved) ? saved : 'all';
 }
 export function setStatsScope(scope) {
-  writeMeta(STATS_SCOPE_KEY, scope === 'general' ? 'general' : 'car');
+  writeMeta(STATS_SCOPE_KEY, STATS_SCOPES.includes(scope) ? scope : 'all');
 }
 
 // На сколько километров показывать стоимость в статистике: 100 или 1000

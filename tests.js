@@ -4,7 +4,10 @@ import {
   parseNumber, validateRecord, getTotalMileage, getLastMileage, getFuelMileageInfo,
   getLastRate, convertToBase, daysSince, validateCategory, describeMissingFields, getVisibleCategories, formatNumberInput,
   getLastMileageForGroup, buildBackup, validateBackup, buildCsv, getBackupReminder, localDateOf,
+  TILE_NAME_MAX, TILE_WORD_MAX, longestWord,
 } from './logic.js';
+import { DEFAULT_DAILY_CATEGORIES } from './defaults.js';
+import { iconKeyFor } from './category-icons.js';
 import { parseCsv, normalizeNumberText, parseDateText, prepareImport, describeImport } from './importer.js';
 import {
   niceScale, percentChange, getPeriod, groupRanges, getMileageDriven, summarize,
@@ -783,6 +786,59 @@ const genLast = buildGeneralModel({ kind: 'lastYear', items: gItems, today: gTod
 check('общие, прошлый год: данных нет', genLast.isEmpty && genLast.current.total === 0 && genLast.sources.length === 0);
 const genEmpty = buildGeneralModel({ kind: 'all', items: [], today: gToday });
 check('общие: совсем нет данных', genEmpty.isEmpty && genEmpty.rangeText === 'Данных пока нет');
+
+// ---------- Журнал автомобиля: тип категории для иконки ----------
+const jrCats = [{ id: 1, name: 'Топливо', kind: 'fuel' }, { id: 2, name: 'Ремонт', kind: 'regular' }];
+const jrRecs = [
+  { id: 1, date: '2026-11-01', mileage: 1000, amount: 200, category_id: 1, liters: 30, comment: '' },
+  { id: 2, date: '2026-11-05', mileage: 1100, amount: 90, category_id: 2, comment: 'масло' },
+];
+const jrModel = buildHistory({ records: jrRecs, categories: jrCats, selection: 'all' });
+check('журнал: у каждой записи есть тип категории (для иконки)', jrModel.items[0].kind === 'regular' && jrModel.items[1].kind === 'fuel');
+check('журнал: новые записи сверху', jrModel.items.map((i) => i.id).join() === '2,1');
+check('журнал: запись без категории считается обычной', buildHistory({ records: [{ id: 3, date: '2026-11-06', mileage: 1, amount: 1, category_id: 99 }], categories: jrCats, selection: 'all' }).items[0].kind === 'regular');
+check('журнал: фильтр «только топливо» по-прежнему работает', buildHistory({ records: jrRecs, categories: jrCats, selection: 'fuel' }).items.length === 1);
+
+// ---------- Аналитика по одному разделу ----------
+const oTrips = buildGeneralModel({ kind: 'month', items: gItems, today: gToday, only: 'trips' });
+check('один раздел: только его сумма', oTrips.only === 'trips' && oTrips.current.total === 400 && oTrips.current.car === 0 && oTrips.current.count === 1);
+check('один раздел: нет разбивки по разделам', oTrips.sources.length === 0 && buildGeneralModel({ kind: 'month', items: gItems, today: gToday }).sources.length === 3);
+check('один раздел: категории только этого раздела', oTrips.categories.length === 1 && oTrips.categories[0].name === 'Жильё');
+check('один раздел: сравнение с прошлым месяцем только по нему', oTrips.previous.total === 0);
+const oDaily = buildGeneralModel({ kind: 'month', items: gItems, today: gToday, only: 'daily' });
+check('один раздел: расходы за ноябрь (100,5 + 1)', oDaily.current.total === 101.5 && oDaily.current.count === 2 && oDaily.chart.current.at(-1) === 101.5);
+check('в среднем за день: 101,5 за 29 дней', oDaily.current.days === 29 && oDaily.current.perDay === 3.5);
+check('средний расход: 101,5 / 2', oDaily.current.average === 50.75);
+check('сравнение: прошлый период — те же 29 дней (1,72 в день)', oDaily.previous.days === 29 && oDaily.previous.perDay === 1.72);
+check('пустой период: среднего нет, делить на ноль нельзя', summarizeGeneral([], { from: '2026-11-01', to: '2026-11-29' }).average === 0 && summarizeGeneral([], { from: '2026-11-01', to: '2026-11-29' }).perDay === 0);
+check('один день в периоде', summarizeGeneral(gItems, { from: '2026-11-05', to: '2026-11-05' }).days === 1);
+const oYear = buildGeneralModel({ kind: 'year', items: gItems, today: gToday, only: 'trips' });
+check('один раздел, год: столбики только его', oYear.chart.trips.reduce((a, b) => a + b, 0) === 1399 && oYear.chart.car.every((v) => v === 0) && oYear.chart.daily.every((v) => v === 0));
+check('один раздел: пустой, если расходов нет', buildGeneralModel({ kind: 'month', items: gItems.filter((i) => i.source !== 'trips'), today: gToday, only: 'trips' }).isEmpty);
+
+// ---------- Значки категорий расходов ----------
+check('значки: все названия по умолчанию узнаются', DEFAULT_DAILY_CATEGORIES.every((c) => iconKeyFor(c.name) !== 'tag'));
+check('значки: продукты — тележка, кафе — приборы, транспорт — автобус', iconKeyFor('Продукты') === 'cart' && iconKeyFor('Кафе и рестораны') === 'food' && iconKeyFor('Транспорт') === 'bus');
+check('значки: связь и интернет, здоровье, дети', iconKeyFor('Связь и интернет') === 'wifi' && iconKeyFor('Здоровье') === 'health' && iconKeyFor('Дети') === 'kids');
+check('значки: одежда, развлечения, подарки, прочее', iconKeyFor('Одежда') === 'clothes' && iconKeyFor('Развлечения и подписки') === 'game' && iconKeyFor('Подарки') === 'gift' && iconKeyFor('Прочее') === 'dots');
+check('значки: регистр не важен', iconKeyFor('ПРОДУКТЫ') === 'cart' && iconKeyFor('дом') === 'home');
+check('значки: ищется начало слова, а не любое вхождение', iconKeyFor('Автодом') === 'tag' && iconKeyFor('Домашние дела') === 'home');
+check('значки: неизвестная категория получает общий значок', iconKeyFor('Питомцы') === 'tag' && iconKeyFor('') === 'tag' && iconKeyFor(undefined) === 'tag');
+
+// ---------- Длина названий категорий расходов (плитки) ----------
+const tileCats = [{ id: 1, section: 'daily', name: 'Продукты', kind: 'regular' }];
+const tileName = (name, extra = {}) => validateCategory({ section: 'daily', name, kind: 'regular', ...extra }, tileCats);
+check('плитки: короткое название проходит', tileName('Питомцы').ok);
+check('плитки: «Развлечения и подписки» (22 символа) проходит', tileName('Развлечения и подписки').ok);
+check('плитки: ровно 24 символа проходит, 25 — нет', tileName('а'.repeat(12) + ' ' + 'б'.repeat(11)).ok && !tileName('а'.repeat(12) + ' ' + 'б'.repeat(12)).ok);
+check('плитки: сообщение про длину', tileName('а'.repeat(12) + ' ' + 'б'.repeat(12)).errors.name.includes('24'));
+check('плитки: слово из 12 букв проходит', tileName('Развлечения').ok && tileName('а'.repeat(12)).ok);
+check('плитки: слово из 13 букв не проходит и названо в ошибке', tileName('Электричество').errors.name.includes('Электричество') && tileName('Электричество').errors.name.includes('12'));
+check('плитки: длинное слово внутри названия тоже ловится', !tileName('Платежи Электричество').ok);
+check('плитки: пустое и повтор по-прежнему ловятся', tileName('   ').errors.name === 'Введите название' && tileName('продукты').errors.name === 'Такая категория уже есть');
+check('автомобиль: длинные названия по-прежнему можно (до 40)', validateCategory({ section: 'car', name: 'Электричество и зарядные станции', kind: 'regular' }, []).ok && !validateCategory({ section: 'car', name: 'а'.repeat(41), kind: 'regular' }, []).ok);
+check('самое длинное слово', longestWord('Кафе и рестораны') === 'рестораны' && longestWord('') === '' && longestWord(undefined) === '');
+check('стандартные категории расходов подходят под правила плиток', DEFAULT_DAILY_CATEGORIES.every((c) => c.name.length <= TILE_NAME_MAX && longestWord(c.name).length <= TILE_WORD_MAX));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`Тесты: ${results.length - failed.length} из ${results.length} пройдено`);

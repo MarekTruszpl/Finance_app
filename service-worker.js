@@ -33,6 +33,7 @@ const APP_FILES = [
   './trips-app.js',
   './daily.js',
   './daily-view.js',
+  './category-icons.js',
   './daily-app.js',
   './charts.js',
   './format.js',

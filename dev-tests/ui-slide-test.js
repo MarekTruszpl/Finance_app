@@ -25,7 +25,7 @@ globalThis.setTimeout = (f, ms) => { const t = { f, at: now + ms, id: timers.len
 globalThis.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
 const advance = (ms) => { now += ms; const due = timers.filter((t) => t.at <= now); timers = timers.filter((t) => t.at > now); due.forEach((t) => t.f()); };
 
-const { showTab } = await import('./ui.js');
+const { showTab, initTabs } = await import('./ui.js');
 const $ = (id) => document.getElementById(id);
 const P = { entry: $('view-entry'), history: $('view-history'), stats: $('view-stats') };
 const box = $('panels');
@@ -45,7 +45,7 @@ ok(box.cls.has('sliding'), 'контейнер sliding');
 ok(P.entry.cls.has('page-out-forward') && P.history.cls.has('page-in-forward'), 'классы вперёд');
 ok(P.entry.style.marginTop === '-250px', 'уходящая панель сдвинута на scrollY: ' + P.entry.style.marginTop);
 ok(scrolledTo?.[0] === 0 && scrolledTo?.[1] === 0, 'прокрутка сброшена наверх');
-ok($('tab-history').attrs['aria-selected'] === 'true' && $('tab-entry').attrs['aria-selected'] === 'false', 'aria-selected');
+ok($('tab-entry').attrs['aria-selected'] === 'true', 'иконка «Автомобиль» подсвечена и на странице журнала');
 
 P.history.fire('animationend', new El('child'));
 ok(box.cls.has('sliding'), 'вложенная анимация не в счёт');
@@ -115,6 +115,25 @@ advance(450);
 showTab('stats');
 ok($('view-stats').cls.has('page-in-forward'), 'из поездок в аналитику — вперёд: аналитика последняя');
 advance(450);
+
+// Одна иконка «Автомобиль» на две страницы (ввод и журнал)
+initTabs();
+showTab('history'); advance(450);
+ok($('tab-entry').attrs['aria-selected'] === 'true' && $('tab-stats').attrs['aria-selected'] === 'false', 'на журнале иконка «Автомобиль» подсвечена');
+showTab('trips'); advance(450);
+ok($('tab-entry').attrs['aria-selected'] === 'false' && $('tab-trips').attrs['aria-selected'] === 'true', 'на поездках иконка автомобиля не подсвечена');
+$('tab-entry').fire('click'); advance(450);
+ok(visible().join() === 'history', 'иконка возвращает на последнюю страницу автомобиля (журнал)');
+$('tab-entry').fire('click'); advance(450);
+ok(visible().join() === 'history' && !box.cls.has('sliding'), 'повторное нажатие на иконку ничего не меняет');
+$('cv-history-input').fire('click'); advance(450);
+ok(visible().join() === 'entry', 'переключатель «Ввод» на странице журнала открывает ввод');
+$('cv-entry-journal').fire('click'); advance(450);
+ok(visible().join() === 'history', 'переключатель «Журнал» на странице ввода открывает журнал');
+$('cv-history-input').fire('click'); advance(450);
+showTab('stats'); advance(450);
+$('tab-entry').fire('click'); advance(450);
+ok(visible().join() === 'entry', 'после ухода со страницы ввода иконка возвращает на ввод');
 
 console.log(failed ? `Провалено ${failed} из ${total}` : `Проверок анимации и вкладок: ${total} из ${total} пройдено`);
 process.exit(failed ? 1 : 0);

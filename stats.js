@@ -320,6 +320,7 @@ export function buildHistory({ records, categories, selection }) {
       comment: r.comment ?? '',
       liters: r.liters ?? null,
       categoryName: byId.get(r.category_id)?.name ?? 'Без категории',
+      kind: byId.get(r.category_id)?.kind ?? 'regular', // 'fuel' или 'regular': по нему выбирается иконка
       record: r,
     })),
   };

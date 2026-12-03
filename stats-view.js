@@ -14,18 +14,17 @@ export function readStatsPeriod() {
 export function onStatsPeriodChange(callback) {
   $('stats-period').addEventListener('change', callback);
 }
-// Переключатель «Автомобиль / Общие расходы»: callback получает 'car' или 'general'
+// Переключатель «Все / Авто / Поездки / Расходы»: callback получает 'all' | 'car' | 'trips' | 'daily'
+const SCOPES = ['all', 'car', 'trips', 'daily'];
 export function onStatsScopeChange(callback) {
-  $('scope-car').addEventListener('click', () => callback('car'));
-  $('scope-general').addEventListener('click', () => callback('general'));
+  for (const scope of SCOPES) $('scope-' + scope).addEventListener('click', () => callback(scope));
 }
-// Показать нужный режим: скрывает содержимое второго и подсвечивает выбранную кнопку
+// Показать нужный режим: «Авто» — свой экран, остальные — общий экран (для одного раздела или для всех)
 export function setStatsScope(scope) {
-  const general = scope === 'general';
-  $('stats-car').hidden = general;
-  $('stats-general').hidden = !general;
-  $('scope-car').setAttribute('aria-pressed', String(!general));
-  $('scope-general').setAttribute('aria-pressed', String(general));
+  const car = scope === 'car';
+  $('stats-car').hidden = !car;
+  $('stats-general').hidden = car;
+  for (const s of SCOPES) $('scope-' + s).setAttribute('aria-pressed', String(s === scope));
 }
 // Стрелки выбора месяца: callback получает -1 (раньше) или +1 (позже)
 export function onMonthNav(callback) {

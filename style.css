@@ -484,10 +484,75 @@ body::before {
 .stat-name .row-label { display: block; padding-top: 0; }
 .stat-note { font-size: 13px; color: var(--secondary); }
 
-/* ---------- Журнал ---------- */
+/* ---------- Строки списков расходов и поездок ---------- */
 .hist-body { flex: 1; min-width: 0; }
 .hist-top { display: flex; justify-content: space-between; gap: 12px; }
 .hist-comment { margin-top: 2px; overflow-wrap: anywhere; }
+
+/* ---------- Журнал: линия времени ---------- */
+/* Слева вертикальная линия с круглой иконкой у каждой записи, справа карточка:
+   дата и пробег | название и подпись | сумма */
+.timeline { position: relative; margin: 0; padding: 0; list-style: none; }
+.timeline::before {
+  content: "";
+  position: absolute;
+  top: 28px;
+  bottom: 28px;
+  left: 17px;
+  width: 2px;
+  background: var(--sep);
+}
+.timeline li.empty { padding: 16px; color: var(--secondary); text-align: center; }
+.tl-item { position: relative; display: flex; align-items: center; gap: 10px; padding: 4px 0; cursor: pointer; }
+.tl-icon {
+  flex: none;
+  z-index: 1;                      /* поверх линии */
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--label);
+  background: var(--bg);           /* закрывает линию под иконкой */
+  border: 1.5px solid var(--secondary);
+  border-radius: 50%;
+}
+.tl-icon svg { width: 20px; height: 20px; }
+.tl-card {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  background: var(--cell);
+  border-radius: 12px;
+}
+.tl-item:active .tl-card { opacity: 0.65; }
+.tl-item:focus-visible { outline: none; }
+.tl-item:focus-visible .tl-card { outline: 2px solid var(--tint); }
+.tl-when { flex: none; width: 78px; font-size: 13px; line-height: 1.4; color: var(--secondary); text-align: center; }
+.tl-km { white-space: nowrap; }
+.tl-main {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;             /* разделитель во всю высоту карточки */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 10px;
+  border-left: 1px solid var(--sep);
+}
+.tl-title { font-weight: 600; overflow-wrap: anywhere; }
+.tl-sub {
+  font-size: 14px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;           /* длинный комментарий обрезается многоточием; целиком он виден при изменении записи */
+  overflow: hidden;
+}
+.tl-amount { flex: none; font-weight: 600; white-space: nowrap; }
 
 /* ---------- Нажатие на столбец графика ---------- */
 .bar-bg { fill: transparent; }
@@ -681,29 +746,50 @@ body::before {
 .ef-preview { font-weight: 600; color: var(--tint); }
 
 /* ---------- Расходы (ежедневные) ---------- */
-/* Категории плитками: нажатие по плитке выбирает категорию (высота 44px — минимум для пальца) */
-.chip-group { padding: 12px 12px 4px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
-.chip {
-  min-height: 44px;
-  padding: 0 14px;
+/* Категории: сетка из плиток одного размера (3 в ряд), значок сверху и название под ним.
+   Высота плитки не меньше 84px, чтобы в неё удобно попасть пальцем; длинные названия переносятся по словам */
+.chip-group { padding: 8px; }
+.cat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 84px;
+  padding: 12px 6px 10px;
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
+  line-height: 1.2;
   color: var(--label);
+  text-align: center;
   background: var(--fill);
   border: 0;
-  border-radius: 22px;
+  border-radius: 14px;
   cursor: pointer;
 }
-.chip:active { opacity: 0.6; }
-.chip:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
-.chip.chip-selected { font-weight: 600; color: var(--on-tint); background: var(--tint); }
-.chip-group .error { padding: 0 4px 8px; }
+.cat-tile:active { opacity: 0.6; }
+.cat-tile:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.cat-icon { display: grid; place-items: center; color: var(--secondary); }
+.cat-icon svg { width: 26px; height: 26px; }
+.cat-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;          /* слово длиннее плитки переносится, а не вылезает за край */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;            /* не больше двух строк: остальное многоточием, плитка не растёт */
+  overflow: hidden;
+}
+.cat-tile.cat-long { font-size: 12px; }   /* есть слово длиннее 12 букв: шрифт мельче, чтобы оно поместилось */
+.cat-tile.cat-selected { color: var(--on-tint); background: var(--tint); }
+.cat-tile.cat-selected .cat-icon { color: var(--on-tint); }
+.cat-tile.cat-selected .cat-name { font-weight: 600; }
+.chip-group .error { padding: 0 6px 6px; }
 /* Сумма расхода крупнее и жирнее остальных полей: 28px, то есть на 30% меньше итога месяца (40px) */
 #df-amount { height: 56px; font-size: 28px; font-weight: 700; }
 .daily-month { margin-top: 24px; }
 
-/* Переключатель «Автомобиль / Общие расходы» вверху статистики */
+/* Единый переключатель (iOS-сегменты): аналитика, категории в настройках, «Ввод / Журнал» */
 .scope-switch { display: flex; margin: 0 0 16px; padding: 2px; background: var(--fill); border-radius: 9px; }
 .scope-btn {
   flex: 1;

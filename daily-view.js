@@ -1,6 +1,8 @@
 // daily-view.js — вкладка «Расходы»: форма ввода, итог месяца, список. Графики и разбивки — на вкладке «Статистика».
 // Только показ и чтение полей: данных и правил здесь нет (они в daily.js, а сохранение — в daily-app.js).
 import { moneyAuto, formatDate, plural } from './format.js';
+import { iconKeyFor, buildCategoryIcon } from './category-icons.js';
+import { longestWord, TILE_WORD_MAX } from './logic.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -24,7 +26,7 @@ function pressable(li, onSelect) {
   });
 }
 
-// ---------- Плитки категорий ----------
+// ---------- Плитки категорий (сетка 3 в ряд, значок и название) ----------
 // Выбранная категория — состояние самого экрана, поэтому хранится здесь, а не в daily-app.js
 let selectedCategoryId = null;
 const chipButtons = new Map(); // id категории -> кнопка
@@ -33,7 +35,7 @@ function paintChips() {
   for (const [id, button] of chipButtons) {
     const pressed = id === selectedCategoryId;
     button.setAttribute('aria-pressed', String(pressed));
-    button.classList.toggle('chip-selected', pressed);
+    button.classList.toggle('cat-selected', pressed);
   }
 }
 
@@ -51,7 +53,13 @@ export function setSelectedCategory(id) {
 export function fillCategoryChips(categories, selectedId = null) {
   chipButtons.clear();
   const buttons = categories.map((c) => {
-    const button = node('button', 'chip', c.name);
+    // Плитка одного размера: значок сверху, название под ним
+    const button = node('button', 'cat-tile');
+    const iconBox = node('span', 'cat-icon');
+    iconBox.append(buildCategoryIcon(iconKeyFor(c.name)));
+    button.append(iconBox, node('span', 'cat-name', c.name));
+    button.title = c.name; // полное название видно при наведении, даже если плитка его обрезала
+    if (longestWord(c.name).length > TILE_WORD_MAX) button.classList.add('cat-long'); // длинное слово: шрифт мельче
     button.type = 'button';
     button.value = String(c.id);
     button.addEventListener('click', () => {

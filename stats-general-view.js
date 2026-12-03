@@ -1,7 +1,7 @@
 // stats-general-view.js — режим «Общие расходы» на вкладке «Статистика»: плитки, графики и списки.
 // Данные приходят готовыми из stats-general.js (buildGeneralModel). Общие элементы (плитка, шапка) берём из stats-view.js.
 import { BASE_CURRENCY } from './defaults.js';
-import { money, num, symbolOf } from './format.js';
+import { money, num, plural, symbolOf } from './format.js';
 import { SOURCES } from './stats-general.js';
 import { renderLineChart, renderBarChart, renderLegend } from './charts.js';
 import { box, tile, showHint, showInfo, renderStatsHeader } from './stats-view.js';
@@ -15,13 +15,26 @@ const BAR_CLASS = { car: 'bar-src-car', daily: 'bar-src-daily', trips: 'bar-src-
 const SWATCH_CLASS = { car: 'swatch-src-car', daily: 'swatch-src-daily', trips: 'swatch-src-trips' };
 const METER_CLASS = { car: 'meter-src-car', daily: 'meter-src-daily', trips: 'meter-src-trips' };
 
-// Плитки: всего и по разделам. Нечётное число плиток — последняя на всю ширину
+// Как называем раздел в заголовках графиков, когда показан только он
+const ONLY_NAME = { car: 'Расходы на автомобиль', daily: 'Ежедневные расходы', trips: 'Расходы на поездки' };
+const chartName = (model) => (model.only ? ONLY_NAME[model.only] : 'Все расходы');
+
+// Плитки. Все вместе: всего и по разделам. Один раздел: всего, число расходов, в среднем за день и за расход.
+// Нечётное число плиток — последняя на всю ширину
 function renderSummary(model) {
   const { current: cur, previous: prev } = model;
-  const defs = [
-    { label: 'Всего', tone: 'total', cur: cur.total, prev: prev?.total, fmt: (v) => money(v), kind: 'expense' },
-    ...SOURCES.map((s) => ({ label: s.label, tone: TONE[s.key], cur: cur[s.key], prev: prev?.[s.key], fmt: (v) => money(v), kind: 'expense' })),
-  ];
+  const total = { label: 'Всего', tone: model.only ? TONE[model.only] : 'total', cur: cur.total, prev: prev?.total, fmt: (v) => money(v), kind: 'expense' };
+  const defs = model.only
+    ? [
+      total,
+      { label: 'Расходов', tone: 'total', cur: cur.count, prev: prev?.count, fmt: (v) => num(v), kind: 'expense' },
+      { label: 'В среднем за день', tone: 'total', cur: cur.perDay, prev: prev?.perDay, fmt: (v) => money(v, 2), kind: 'expense' },
+      { label: 'Средний расход', tone: 'total', cur: cur.average, prev: prev?.average, fmt: (v) => money(v, 2), kind: 'expense' },
+    ]
+    : [
+      total,
+      ...SOURCES.map((s) => ({ label: s.label, tone: TONE[s.key], cur: cur[s.key], prev: prev?.[s.key], fmt: (v) => money(v), kind: 'expense' })),
+    ];
   const lastIsAlone = defs.length % 2 === 1;
   $('gen-summary').replaceChildren(...defs.map((def, i) => tile(def, model, { wide: lastIsAlone && i === defs.length - 1 })));
 }
@@ -29,14 +42,14 @@ function renderSummary(model) {
 function renderCharts(model) {
   const { chart } = model;
   if (chart.type === 'cumulative') {
-    $('gen-chart-title').textContent = `Все расходы нарастающим итогом, ${symbol}`;
+    $('gen-chart-title').textContent = `${chartName(model)} нарастающим итогом, ${symbol}`;
     renderLineChart($('gen-chart'), {
       series: [
         { className: 'line-previous', values: chart.previous },
         { className: 'line-current', values: chart.current },
       ],
       pointsCount: Math.max(chart.previous.length, chart.current.length),
-      ariaLabel: `Все расходы нарастающим итогом: ${chart.currentLabel} и ${chart.previousLabel}`,
+      ariaLabel: `${chartName(model)} нарастающим итогом: ${chart.currentLabel} и ${chart.previousLabel}`,
     });
     renderLegend($('gen-legend'), [
       { label: chart.currentLabel, swatch: 'swatch-current' },
@@ -47,20 +60,23 @@ function renderCharts(model) {
   }
 
   const unit = model.grouping === 'year' ? 'годам' : 'месяцам';
-  $('gen-chart-title').textContent = `Все расходы по ${unit}, ${symbol}`;
+  $('gen-chart-title').textContent = `${chartName(model)} по ${unit}, ${symbol}`;
   const groups = model.groups; // столбики идут в том же порядке, что и группы
   showHint('gen-chart-info');
+  const shown = model.only ? SOURCES.filter((s) => s.key === model.only) : SOURCES; // столбик из одного цвета, если раздел один
   renderBarChart($('gen-chart'), {
     labels: chart.labels,
-    stacks: SOURCES.map((s) => ({ className: BAR_CLASS[s.key], values: chart[s.key] })),
-    ariaLabel: `Все расходы по ${unit}: автомобиль, ежедневные и поездки`,
+    stacks: shown.map((s) => ({ className: BAR_CLASS[s.key], values: chart[s.key] })),
+    ariaLabel: model.only ? `${chartName(model)} по ${unit}` : `Все расходы по ${unit}: автомобиль, ежедневные и поездки`,
     slotLabels: groups.map((g) => `${g.title}: всего ${money(g.total)}`),
     onSelect: (i) => showInfo('gen-chart-info', groups[i].title, [
-      ...SOURCES.map((s) => ({ label: s.label, value: money(groups[i][s.key]) })),
+      ...(model.only
+        ? [{ label: 'Расходов', value: num(groups[i].count) }]
+        : SOURCES.map((s) => ({ label: s.label, value: money(groups[i][s.key]) }))),
       { label: 'Всего', value: money(groups[i].total), strong: true },
     ]),
   });
-  renderLegend($('gen-legend'), SOURCES.map((s) => ({ label: s.label, swatch: SWATCH_CLASS[s.key] })));
+  renderLegend($('gen-legend'), shown.map((s) => ({ label: s.label, swatch: SWATCH_CLASS[s.key] })));
 }
 
 // Строка со шкалой: название, доля полоской, сумма и процент справа
@@ -81,6 +97,7 @@ function meterRow({ title, sub, source, amount, share }) {
 }
 
 function renderSources(model) {
+  $('gen-sources-block').hidden = Boolean(model.only);
   $('gen-sources').replaceChildren(
     ...model.sources.map((s) => meterRow({ title: s.label, sub: `${num(Math.round(s.share))}%`, source: s.key, amount: s.amount, share: s.share })),
   );
@@ -97,7 +114,8 @@ function renderCategories(model) {
     return;
   }
   for (const c of model.categories) {
-    list.append(meterRow({ title: c.name, sub: `${num(Math.round(c.share))}% · ${c.sourceLabel}`, source: c.source, amount: c.amount, share: c.share }));
+    const share = `${num(Math.round(c.share))}%`;
+    list.append(meterRow({ title: c.name, sub: model.only ? share : `${share} · ${c.sourceLabel}`, source: c.source, amount: c.amount, share: c.share }));
   }
 }
 
@@ -110,7 +128,10 @@ function renderGroups(model) {
   for (const g of [...visible].reverse()) { // новые сверху
     const li = document.createElement('li');
     const left = box('');
-    left.append(box('title', g.title), box('sub', SOURCES.filter((s) => g[s.key] > 0).map((s) => `${s.label} ${money(g[s.key])}`).join(' · ')));
+    const detail = model.only
+      ? `${g.count} ${plural(g.count, ['расход', 'расхода', 'расходов'])}`
+      : SOURCES.filter((s) => g[s.key] > 0).map((s) => `${s.label} ${money(g[s.key])}`).join(' · ');
+    left.append(box('title', g.title), box('sub', detail));
     const right = box('right');
     right.append(box('title', money(g.total)));
     li.append(left, right);

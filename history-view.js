@@ -1,4 +1,4 @@
-// history-view.js — вкладка "Журнал": записи выбранной категории (или все, или только топливо) списком.
+// history-view.js — вкладка "Журнал": записи выбранной категории (или все, или только топливо) на линии времени.
 // Нажатие на запись открывает её на изменение (там же есть кнопка "Удалить запись").
 // Данные приходят готовыми из stats.js (buildHistory).
 import { num, moneyAuto, formatDate, plural } from './format.js';
@@ -33,7 +33,44 @@ export function onHistoryChange(callback) {
   $('history-category').addEventListener('change', callback);
 }
 
+// Иконки на линии времени: колонка для топлива, гаечный ключ для остального (рисуем линиями, цвет берут из темы)
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const ICON_PATHS = {
+  fuel: [
+    'M5 20V5a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v15',
+    'M4 20h10',
+    'M7 8h4',
+    'M13 9h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-2.5-2.5',
+  ],
+  regular: [
+    'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
+  ],
+};
+
+function icon(kind) {
+  const wrap = node('span', 'tl-icon');
+  wrap.setAttribute('aria-hidden', 'true');
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  for (const d of ICON_PATHS[kind] ?? ICON_PATHS.regular) {
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  wrap.append(svg);
+  return wrap;
+}
+
+// Подпись под названием: у топлива литры, затем комментарий
+const subtitle = (item) => [item.liters ? `${num(item.liters, 2)} л` : '', item.comment].filter(Boolean).join(' · ');
+
 // model — результат buildHistory; onSelect получает запись, на которую нажали (она открывается на изменение)
+// Каждая запись: иконка на линии времени и карточка «дата и пробег | название и подпись | сумма»
 export function renderHistory(model, { onSelect }) {
   $('history-summary').textContent = model.count === 0
     ? ''
@@ -48,25 +85,22 @@ export function renderHistory(model, { onSelect }) {
   }
 
   for (const item of model.items) {
-    const li = node('li');
+    const li = node('li', 'tl-item');
     li.setAttribute('role', 'button');
     li.tabIndex = 0;
 
-    const body = node('div', 'hist-body');
+    const when = node('div', 'tl-when');
+    when.append(node('div', 'tl-date', formatDate(item.date)), node('div', 'tl-km', `${num(item.mileage)} км`));
 
-    // Дата и сумма
-    const top = node('div', 'hist-top');
-    top.append(node('span', 'title', formatDate(item.date)), node('span', 'title', moneyAuto(item.amount, item.currency)));
+    const main = node('div', 'tl-main');
+    main.append(node('div', 'tl-title', item.categoryName));
+    const sub = subtitle(item);
+    if (sub) main.append(node('div', 'tl-sub', sub));
 
-    // Пробег (и категория, если смотрим сразу несколько)
-    const meta = [`${num(item.mileage)} км`];
-    if (item.liters) meta.push(`${num(item.liters, 2)} л`); // у топлива показываем литры
-    if (model.showCategory) meta.push(item.categoryName);
-    body.append(top, node('div', 'sub', meta.join(' · ')));
+    const card = node('div', 'tl-card');
+    card.append(when, main, node('div', 'tl-amount', moneyAuto(item.amount, item.currency)));
 
-    if (item.comment) body.append(node('div', 'hist-comment', item.comment));
-
-    li.append(body);
+    li.append(icon(item.kind), card);
     li.addEventListener('click', () => onSelect(item.record));
     li.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {

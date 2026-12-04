@@ -25,6 +25,7 @@ let currentTripId = null;  // открытая поездка
 let editingTripId = null;  // id изменяемой поездки; null — новая
 let editingExpenseId = null;
 let hooks = { beforeChange: async () => {}, afterChange: () => {} };
+let returnHook = null;     // что сделать после изменения, удаления или отмены, если расход открыли из «Аналитики»
 
 const currentTrip = () => trips.find((t) => t.id === currentTripId) ?? null;
 const ownExpenses = (tripId) => tripExpenses.filter((e) => e.trip_id === tripId);
@@ -45,7 +46,7 @@ function render() {
     const own = ownExpenses(trip.id);
     view.renderTrip(
       { trip, summary: summarizeTrip(trip, own, categories), expenses: sortExpenses(own), categoryName },
-      { onSelectExpense: openExpenseForEdit },
+      { onSelectExpense: (e) => openExpenseForEdit(e) },
     );
   }
   view.showScreen(screen, { scrollTop: false });
@@ -196,6 +197,7 @@ function newExpense() {
   const trip = currentTrip();
   if (!trip) return;
   editingExpenseId = null;
+  returnHook = null;
   const visible = getVisibleCategories(categories);
   const lastUsed = sortExpenses(ownExpenses(trip.id))[0]?.category_id; // категория прошлого расхода: удобно вносить подряд
   view.fillExpenseCategories(visible, lastUsed);
@@ -208,10 +210,12 @@ function newExpense() {
   view.focusExpenseAmount();
 }
 
-function openExpenseForEdit(expense) {
+// hook — вернуться туда, откуда открыли расход (список категории в «Аналитике»); из поездки hook не нужен
+function openExpenseForEdit(expense, hook = null) {
   const trip = currentTrip();
   if (!trip) return;
   editingExpenseId = expense.id;
+  returnHook = hook;
   view.fillExpenseCategories(getVisibleCategories(categories, expense.category_id), expense.category_id);
   view.fillExpenseForm(
     { date: expense.date, categoryId: expense.category_id, amount: expense.amount, currency: expense.currency, rate: expense.rate, comment: expense.comment },
@@ -219,6 +223,15 @@ function openExpenseForEdit(expense) {
   );
   refreshExpenseRate(); // курс остаётся тем, что записан в расходе
   go('expenseForm');
+}
+
+// Открыть расход поездки на изменение из другого места (из «Аналитики»); onDone вызывается после сохранения, удаления или отмены
+export function editTripExpense(id, onDone) {
+  const expense = tripExpenses.find((e) => e.id === id);
+  if (!expense) return false;
+  currentTripId = expense.trip_id;
+  openExpenseForEdit(expense, onDone);
+  return true;
 }
 
 async function handleExpenseSubmit() {
@@ -237,10 +250,13 @@ async function handleExpenseSubmit() {
     await saveTripExpense(result.expense);
     hooks.afterChange();
     const isEdit = editingExpenseId !== null;
+    const hook = isEdit ? returnHook : null;
     editingExpenseId = null;
+    returnHook = null;
     await reloadAndRender();
     go('trip');
     showToast(isEdit ? 'Изменения сохранены' : 'Расход добавлен');
+    if (hook) hook();
   } catch (err) {
     console.error(err);
     showToast('Не удалось сохранить. Подробности в консоли.');
@@ -248,8 +264,11 @@ async function handleExpenseSubmit() {
 }
 
 function handleExpenseCancel() {
+  const hook = returnHook;
   editingExpenseId = null;
+  returnHook = null;
   go('trip');
+  if (hook) hook();
 }
 
 async function handleExpenseDelete() {
@@ -260,10 +279,13 @@ async function handleExpenseDelete() {
     await hooks.beforeChange();
     await deleteTripExpense(expense.id);
     hooks.afterChange();
+    const hook = returnHook;
     editingExpenseId = null;
+    returnHook = null;
     await reloadAndRender();
     go('trip');
     showToast('Расход удалён');
+    if (hook) hook();
   } catch (err) {
     console.error(err);
     showToast('Не удалось удалить. Подробности в консоли.');

@@ -177,6 +177,39 @@ ok((await storage.getTrips()).length === 0, 'копия без полей пое
 await storage.replaceAllData(snap.data);
 await trips.refreshTrips();
 
+// 9a. Расход поездки открывают из другого места («Аналитика»): после изменения, отмены и удаления возвращаемся туда
+const outsideId = (await storage.getTripExpenses())[0].id;
+let outsideBack = 0;
+const outsideDone = () => { outsideBack++; };
+ok(trips.editTripExpense(outsideId, outsideDone) === true && $('trip-form').hidden === true && $('expense-form').hidden === false && $('ef-delete').hidden === false, 'расход поездки открылся на изменение из другого места');
+$('ef-amount').value = '';
+await $('expense-form').fireAsync('submit');
+ok(outsideBack === 0 && $('error-ef-amount').textContent !== '', 'при ошибке в форме возврата нет, расход остаётся открытым');
+$('ef-amount').value = '12,5';
+await $('expense-form').fireAsync('submit');
+ok(outsideBack === 1 && (await storage.getTripExpenses())[0].amount === 12.5 && $('trips-screen-trip').hidden === false, 'после сохранения вернулись (один раз), поездка показана');
+trips.editTripExpense(outsideId, outsideDone);
+$('ef-cancel').fire('click');
+ok(outsideBack === 2 && $('trips-screen-trip').hidden === false, 'отмена тоже возвращает');
+trips.editTripExpense(outsideId, outsideDone);
+confirmAnswer = false; await $('ef-delete').fireAsync('click'); confirmAnswer = true;
+ok(outsideBack === 2 && (await storage.getTripExpenses()).length === 1, 'отказ в подтверждении удаления никуда не возвращает и ничего не удаляет');
+ok(trips.editTripExpense(99999, outsideDone) === false && outsideBack === 2, 'несуществующий расход не открывается, возврата нет');
+// из самой поездки возврат «наружу» не нужен
+$('trip-expenses').children[0].fire('click');
+$('ef-amount').value = '13';
+await $('expense-form').fireAsync('submit');
+ok(outsideBack === 2, 'расход, открытый из поездки, наружу не возвращает');
+// удаление
+trips.editTripExpense(outsideId, outsideDone);
+await $('ef-delete').fireAsync('click');
+ok(outsideBack === 3 && (await storage.getTripExpenses()).length === 0, 'удаление возвращает и удаляет расход');
+// расход вернули для дальнейших проверок
+$('expense-new').fire('click');
+$('ef-amount').value = '10'; $('ef-category').value = String((await storage.getCategories('travel'))[0].id);
+await $('expense-form').fireAsync('submit');
+ok((await storage.getTripExpenses()).length === 1, 'расход создан заново для следующих проверок');
+
 // 10. Удаление поездки
 $('trips-list').children[0].fire('click');
 ok($('trip-title').textContent === 'Берлин', 'поездка открывается из списка');

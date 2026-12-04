@@ -28,8 +28,10 @@ globalThis.document = {
 };
 
 const { buildGeneralItems, buildGeneralModel } = await import('./stats-general.js');
-const { setStatsScope, onStatsScopeChange } = await import('./stats-view.js');
+const { setStatsScope, onStatsScopeChange, renderStatsView } = await import('./stats-view.js');
+const { buildStatsModel } = await import('./stats.js');
 const { renderGeneralView } = await import('./stats-general-view.js');
+const { renderCategoryDetail, onCategoryBack } = await import('./category-detail-view.js');
 const $ = getEl;
 const today = '2026-11-29';
 
@@ -109,6 +111,62 @@ oneHit[10].fire('click');
 ok($('gen-chart-info').textContent.includes('Расходов') && !$('gen-chart-info').textContent.includes('Поездки'), 'подробности месяца для одного раздела: ' + $('gen-chart-info').textContent);
 renderGeneralView(buildGeneralModel({ kind: 'month', items: dailyItems, today }));
 ok($('gen-sources-block').hidden === false && $('gen-summary').textContent.includes('Автомобиль'), 'обратно на «Все»: блок разделов и плитки разделов');
+
+// 3b. Нажатие на категорию открывает её расходы
+const picked2 = [];
+renderGeneralView(buildGeneralModel({ kind: 'month', items, today }), { onSelectCategory: (c) => picked2.push(c) });
+const catRows = $('gen-categories').children;
+ok(catRows.every((r) => r.attrs.role === 'button' && r.tabIndex === 0) && catRows.every((r) => r.find((n) => n.attrs.class === 'row-chevron').length === 0), 'строки категорий нажимаются, без стрелки');
+catRows[0].fire('click');
+ok(picked2.length === 1 && picked2[0].key === 'trips:30' && picked2[0].name === 'Жильё', 'нажатие передаёт категорию (ключ раздела и номер)');
+catRows[1].listeners.keydown[0]({ key: ' ', preventDefault() {} });
+ok(picked2.length === 2, 'пробел тоже открывает');
+ok($('gen-sources').children.every((r) => r.attrs.role !== 'button'), 'строки разделов не нажимаются');
+
+// 3c. Экран «Расходы категории»
+let backs = 0;
+onCategoryBack(() => { backs++; });
+$('category-back').fire('click');
+ok(backs === 1, 'кнопка «Назад» вызывает возврат');
+renderCategoryDetail({
+  title: 'Продукты', source: 'Ежедневные', rangeText: '1–29 ноября 2026',
+  entries: [{ date: '2026-11-20', amount: 20.5, note: 'хлеб' }, { date: '2026-11-10', amount: 100, note: '' }],
+});
+ok($('category-title').textContent === 'Продукты' && $('cd-total').textContent.includes('120,5'), 'заголовок и итог: ' + $('cd-total').textContent);
+ok($('cd-sub').textContent === 'Ежедневные · 2 расхода · 1–29 ноября 2026', 'подпись: раздел, число расходов, период: ' + $('cd-sub').textContent);
+ok($('cd-list').children.length === 2 && $('cd-list').children[0].textContent.includes('20.11.2026') && $('cd-list').children[0].textContent.includes('хлеб'), 'в списке дата, сумма и подпись');
+ok($('cd-list').children[1].find((n) => n.className === 'sub').length === 0, 'без подписи строки нет');
+// Нажатие на расход в списке открывает его на изменение
+const openedEntries = [];
+renderCategoryDetail({
+  title: 'Продукты', rangeText: 'Ноябрь',
+  entries: [{ source: 'daily', id: 7, date: '2026-11-20', amount: 20, note: '' }, { source: 'car', id: 3, date: '2026-11-10', amount: 100, note: '' }],
+  onSelectEntry: (e) => openedEntries.push(e),
+});
+ok($('cd-list').children.every((r) => r.attrs.role === 'button' && r.tabIndex === 0), 'расходы в списке нажимаются');
+$('cd-list').children[1].fire('click');
+ok(openedEntries.length === 1 && openedEntries[0].source === 'car' && openedEntries[0].id === 3, 'нажатие передаёт раздел и номер расхода');
+$('cd-list').children[0].listeners.keydown[0]({ key: 'Enter', preventDefault() {} });
+ok(openedEntries.length === 2 && openedEntries[1].source === 'daily' && openedEntries[1].id === 7, 'Enter тоже открывает расход');
+renderCategoryDetail({ title: 'Топливо', rangeText: 'Декабрь', entries: [{ date: '2026-12-01', amount: 300, note: '' }] });
+ok($('cd-sub').textContent === '1 расход · Декабрь', 'без раздела: «1 расход · период»: ' + $('cd-sub').textContent);
+renderCategoryDetail({ title: 'Пусто', rangeText: 'Декабрь', entries: [] });
+ok($('cd-list').children.length === 1 && $('cd-list').children[0].className === 'empty' && $('cd-total').textContent.includes('0'), 'пустой список: подсказка и ноль');
+
+// 3d. Режим «Авто»: строки категорий тоже нажимаются
+const carCats = [{ id: 1, name: 'Топливо', kind: 'fuel' }, { id: 2, name: 'Ремонт', kind: 'regular' }];
+const carRecs = [
+  { id: 1, date: '2026-11-05', category_id: 1, amount: 300, mileage: 32000, liters: 30 },
+  { id: 2, date: '2026-11-10', category_id: 2, amount: 90, mileage: 32100, comment: 'масло' },
+];
+const carPicked = [];
+const carModel = buildStatsModel({ kind: 'month', records: carRecs, categories: carCats, today });
+renderStatsView(carModel, { onSelectCategory: (c) => carPicked.push(c) });
+const carRows = $('stats-categories').children;
+ok(carRows.length === 2 && carRows.every((r) => r.attrs.role === 'button'), 'авто: две нажимаемые строки категорий');
+carRows[0].fire('click');
+ok(carPicked.length === 1 && carPicked[0].id === 1 && carPicked[0].name === 'Топливо', 'авто: нажатие передаёт номер категории');
+ok(carModel.range.from === '2026-11-01', 'авто: у модели есть границы периода');
 
 // 4. Пустой период
 renderGeneralView(buildGeneralModel({ kind: 'lastYear', items, today }));

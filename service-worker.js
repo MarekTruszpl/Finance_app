@@ -28,6 +28,7 @@ const APP_FILES = [
   './stats-view.js',
   './stats-general.js',
   './stats-general-view.js',
+  './category-detail-view.js',
   './trips.js',
   './trips-view.js',
   './trips-app.js',

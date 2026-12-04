@@ -15,7 +15,7 @@ import {
   TILE_NAME_MAX, TILE_WORD_MAX,
 } from './logic.js';
 import { prepareImport, describeImport } from './importer.js';
-import { buildStatsModel, buildHistory, getHistoryOptions } from './stats.js';
+import { buildStatsModel, buildHistory, getHistoryOptions, categoryRecords } from './stats.js';
 import { fillHistoryOptions, readHistorySelection, onHistoryChange, renderHistory } from './history-view.js';
 import { parseReceipt } from './receipt.js';
 import { recognizeReceipt, cancelRecognition, describeOcrError } from './ocr.js';
@@ -25,10 +25,11 @@ import {
 import {
   renderStatsView, readStatsPeriod, onStatsPeriodChange, onMonthNav, onStatsScopeChange, setStatsScope as showStatsScope,
 } from './stats-view.js';
-import { buildGeneralItems, buildGeneralModel } from './stats-general.js';
+import { buildGeneralItems, buildGeneralModel, categoryEntries } from './stats-general.js';
 import { renderGeneralView } from './stats-general-view.js';
-import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories } from './trips-app.js';
-import { initDaily, refreshDaily, getDailyData, getDailyExpenseCount, getDailyCategories } from './daily-app.js';
+import { renderCategoryDetail, onCategoryBack } from './category-detail-view.js';
+import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories, editTripExpense } from './trips-app.js';
+import { initDaily, refreshDaily, getDailyData, getDailyExpenseCount, getDailyCategories, editDailyExpense } from './daily-app.js';
 import * as ui from './ui.js';
 
 const SECTION = 'car';
@@ -38,7 +39,8 @@ let records = [];    // записи текущего раздела
 let allRecords = []; // записи всех разделов (для поиска последнего курса)
 let categories = []; // все категории раздела, включая скрытые
 let editingId = null;         // id редактируемой записи; null — обычное добавление
-let editReturnTab = 'entry';  // куда вернуться после изменения, удаления или отмены: в Журнал, если запись открыли оттуда
+let editReturnTab = 'entry';  // куда вернуться после изменения, удаления или отмены: в Журнал, если запись открыли оттуда;
+                              // 'category' — в список расходов категории в «Аналитике»
 let categoryEditor = null; // { id, used } пока открыт редактор категории; id = null для новой
 let editorSection = 'car'; // чьи категории сейчас правим в настройках: 'car' или 'daily'
 let editorCategories = []; // категории этого раздела (все, включая скрытые)
@@ -50,6 +52,9 @@ let snapshotsOpen = false; // открыт ли список автокопий
 let statsMonth = null;    // выбранный на вкладке "Статистика" месяц ('2026-09'); null — текущий
 let statsModel = null;    // последние показанные данные статистики (там же доступные соседние месяцы)
 let costUnit = getCostUnit(); // стоимость без топлива показываем на 100 или на 1000 км
+let statsItems = []; // все расходы в общем виде (для списка расходов категории в режимах «Все», «Поездки», «Расходы»)
+let openedCategory = null; // категория, чей список расходов сейчас открыт (или был открыт перед правкой расхода)
+let categoryScrollY = 0; // где была прокручена аналитика, когда открыли список расходов категории
 let statsScope = getStatsScope(); // что показывает аналитика: 'all' (все), 'car', 'trips' или 'daily'
 let ocrBusy = false;           // идёт распознавание фото чека
 let lastReceiptText = '';     // текст последнего чека (только в памяти; показывается в настройках для проверки)
@@ -158,16 +163,19 @@ function handleSelect(record) {
   refreshForm();
 }
 
-// goBack: вернуться на экран, откуда открыли запись (после "Сохранить", "Отмена" и "Удалить запись")
+// goBack: вернуться на экран, откуда открыли запись (после "Сохранить", "Отмена" и "Удалить запись").
+// Возвращает true, если запись открыли из списка категории: туда возвращаем вызывающий код, когда данные уже обновлены.
 function exitEditMode({ goBack = false } = {}) {
+  const toCategory = goBack && editReturnTab === 'category';
   editingId = null;
   ui.setEditMode(null);
   ui.resetAfterSave(); // очистить поля
   ui.setDate(today());
   refreshCategorySelect();
   refreshForm();
-  if (goBack) ui.showTab(editReturnTab);
+  if (goBack && !toCategory) ui.showTab(editReturnTab);
   editReturnTab = 'entry';
+  return toCategory;
 }
 
 // ---------- Действия с записями ----------
@@ -205,9 +213,10 @@ async function handleSave() {
     const savedId = await saveRecord(result.record);
     noteChange();
     showReceiptStatus(''); // заметка о распознанном чеке больше не нужна
-    if (isEdit) exitEditMode({ goBack: true });
-    else ui.resetAfterSave();
+    const toCategory = isEdit ? exitEditMode({ goBack: true }) : false;
+    if (!isEdit) ui.resetAfterSave();
     await reload();
+    if (toCategory) reopenCategoryDetail();
     if (isEdit) ui.showToast('Изменения сохранены');
     else ui.showToast('Сохранено', { label: 'Изменить', onClick: () => editSavedRecord(savedId) });
   } catch (err) {
@@ -227,8 +236,9 @@ async function deleteRecordById(id, description) {
     await ensureDailySnapshot();
     await deleteRecord(id);
     noteChange();
-    if (editingId === id) exitEditMode({ goBack: true }); // удалили ту, что была открыта в форме
+    const toCategory = editingId === id ? exitEditMode({ goBack: true }) : false; // удалили ту, что была открыта в форме
     await reload();
+    if (toCategory) reopenCategoryDetail();
     ui.showToast('Запись удалена');
   } catch (err) {
     console.error(err);
@@ -673,14 +683,73 @@ function refreshStats() {
     const items = buildGeneralItems({
       carRecords: records, carCategories: categories,
       dailyExpenses: getDailyData().dailyExpenses, dailyCategories: getDailyCategories(),
-      tripExpenses: getTripsData().tripExpenses, tripCategories: getTripCategories(),
+      tripExpenses: getTripsData().tripExpenses, tripCategories: getTripCategories(), trips: getTripsData().trips,
     });
+    statsItems = items;
     statsModel = buildGeneralModel({ kind: readStatsPeriod(), month: statsMonth, items, today: today(), only: statsScope === 'all' ? null : statsScope });
-    renderGeneralView(statsModel);
+    renderGeneralView(statsModel, { onSelectCategory: openCategoryDetail });
     return;
   }
   statsModel = buildStatsModel({ kind: readStatsPeriod(), month: statsMonth, records, categories, today: today() });
-  renderStatsView(statsModel, { costUnit, onCostUnitChange: handleCostUnitChange });
+  renderStatsView(statsModel, { costUnit, onCostUnitChange: handleCostUnitChange, onSelectCategory: openCategoryDetail });
+}
+
+// Нажали на категорию в аналитике: показываем её расходы за выбранный период отдельным экраном
+function openCategoryDetail(c) {
+  categoryScrollY = window.scrollY;
+  showCategoryDetail(c);
+}
+
+// Собрать и показать расходы категории по свежим данным (сама категория запоминается: к ней возвращаемся после правки расхода)
+function showCategoryDetail(c) {
+  openedCategory = c;
+  const car = statsScope === 'car';
+  const entries = car
+    ? categoryRecords(records, c.id, statsModel.range)
+    : categoryEntries(statsItems, c.key, statsModel.range);
+  renderCategoryDetail({
+    title: c.name,
+    source: !car && !statsModel.only ? c.sourceLabel : '', // в режиме «Все» подписываем раздел
+    rangeText: statsModel.rangeText,
+    entries,
+    onSelectEntry: editFromCategory,
+  });
+  ui.showScreen('category');
+}
+
+// Нажали на расход в списке категории: открываем его на изменение в своём разделе.
+// После сохранения, удаления или отмены возвращаемся в этот же список (уже с новыми данными).
+function editFromCategory(entry) {
+  ui.showScreen('main');
+  if (entry.source === 'car') {
+    const record = records.find((r) => r.id === entry.id);
+    if (!record) { reopenCategoryDetail(); return; }
+    cancelRecognition();
+    editReturnTab = 'category';
+    ui.showTab('entry');
+    handleSelect(record);
+  } else if (entry.source === 'daily') {
+    ui.showTab('daily');
+    if (!editDailyExpense(entry.id, reopenCategoryDetail)) reopenCategoryDetail();
+  } else {
+    ui.showTab('trips');
+    if (!editTripExpense(entry.id, reopenCategoryDetail)) reopenCategoryDetail();
+  }
+}
+
+// Вернуться в список категории после правки: аналитику и список пересобираем по новым данным
+function reopenCategoryDetail() {
+  if (!openedCategory) return;
+  ui.showTab('stats');
+  refreshStats();
+  showCategoryDetail(openedCategory);
+}
+
+// Назад из списка: возвращаемся к тому же месту аналитики
+function closeCategoryDetail() {
+  openedCategory = null;
+  ui.showScreen('main');
+  window.scrollTo(0, categoryScrollY);
 }
 
 // Переключатель «Все / Авто / Поездки / Расходы»: запоминаем выбор и возвращаемся к текущему месяцу
@@ -829,12 +898,13 @@ function registerServiceWorker() {
     ui.onFormChange(refreshForm);
     ui.onCurrencyChange(handleCurrencyChange);
     ui.onSubmit(handleSave);
-    ui.onCancelEdit(() => exitEditMode({ goBack: true }));
+    ui.onCancelEdit(() => { if (exitEditMode({ goBack: true })) reopenCategoryDetail(); });
     ui.onDelete(handleDelete);
 
     // Настройки
     ui.onOpenSettings(openSettings);
     ui.onCloseSettings(closeSettings);
+    onCategoryBack(closeCategoryDetail);
     ui.onAddCategory(handleAddCategory);
     ui.onCategorySectionChange(handleCategorySectionChange);
     ui.onCategorySubmit(handleCategorySave);

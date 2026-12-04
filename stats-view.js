@@ -4,6 +4,7 @@ import { BASE_CURRENCY } from './defaults.js';
 import { num, money, symbolOf } from './format.js';
 import { percentChange } from './stats.js';
 import { renderLineChart, renderBarChart, renderLegend } from './charts.js';
+import { makePressable } from './category-detail-view.js';
 
 const $ = (id) => document.getElementById(id);
 const symbol = symbolOf(BASE_CURRENCY);
@@ -194,7 +195,7 @@ function renderCharts(model) {
   });
 }
 
-function renderCategories(model) {
+function renderCategories(model, { onSelectCategory }) {
   const list = $('stats-categories');
   list.replaceChildren();
   if (model.categories.length === 0) {
@@ -218,6 +219,7 @@ function renderCategories(model) {
     const right = box('right');
     right.append(box('title', money(c.amount)), box('sub', `${num(Math.round(c.share))}%`));
     li.append(left, right);
+    makePressable(li, () => onSelectCategory(c)); // нажатие открывает расходы этой категории за период
     list.append(li);
   }
 }
@@ -253,13 +255,13 @@ export function renderStatsHeader(model) {
   $('stats-range').textContent = model.compareText ? `${model.rangeText} · ${model.compareText}` : model.rangeText;
 }
 
-export function renderStatsView(model, { costUnit = 1000, onCostUnitChange = () => {} } = {}) {
+export function renderStatsView(model, { costUnit = 1000, onCostUnitChange = () => {}, onSelectCategory = () => {} } = {}) {
   renderStatsHeader(model);
   renderSummary(model, { costUnit, onCostUnitChange });
   $('stats-empty').hidden = !model.isEmpty;
   $('stats-details').hidden = model.isEmpty;
   if (model.isEmpty) return;
   renderCharts(model);
-  renderCategories(model);
+  renderCategories(model, { onSelectCategory });
   renderGroups(model);
 }

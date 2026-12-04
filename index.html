@@ -460,6 +460,28 @@
   </div>
 
   <!-- ================= Экран настроек ================= -->
+  <!-- Расходы одной категории за выбранный период: открывается из «Аналитики» нажатием на строку категории -->
+  <div id="screen-category" hidden>
+    <div class="navbar">
+      <div class="navbar-inner">
+        <button type="button" id="category-back" class="nav-back">
+          <svg viewBox="0 0 10 18" width="10" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 9l7 7.5"/></svg>
+          Назад
+        </button>
+        <span class="nav-title" id="category-title"></span>
+        <span></span>
+      </div>
+    </div>
+    <main>
+      <div class="daily-hero">
+        <div class="daily-total" id="cd-total"></div>
+        <div class="daily-sub" id="cd-sub"></div>
+      </div>
+      <ul id="cd-list" class="group records"></ul>
+      <p class="footer">Нажмите на расход, чтобы изменить или удалить его.</p>
+    </main>
+  </div>
+
   <div id="screen-settings" hidden>
     <div class="navbar">
       <div class="navbar-inner">

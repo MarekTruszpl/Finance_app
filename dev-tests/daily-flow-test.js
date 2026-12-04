@@ -235,6 +235,40 @@ ok(chip('Электричество').cls.has('cat-long') && !chip('Питомц
 await storage.deleteCategory(longCat.id);
 await reloadDaily();
 
+// 14. Расход открывают из другого места («Аналитика»): после изменения, отмены и удаления возвращаемся туда
+chip('Продукты').fire('click'); $('df-amount').value = '10';
+await $('daily-form').fireAsync('submit');
+const outside = (await storage.getDailyExpenses()).at(-1);
+let outsideBack = 0;
+const outsideDone = () => { outsideBack++; };
+ok(daily.editDailyExpense(outside.id, outsideDone) === true && $('df-banner').hidden === false && $('df-amount').value === '10', 'расход открылся на изменение из другого места');
+$('df-amount').value = '';
+await $('daily-form').fireAsync('submit');
+ok(outsideBack === 0 && $('error-df-amount').textContent !== '', 'при ошибке в форме возврата нет');
+$('df-amount').value = '12';
+await $('daily-form').fireAsync('submit');
+ok(outsideBack === 1 && (await storage.getDailyExpenses()).find((e) => e.id === outside.id).amount === 12, 'после сохранения вернулись (один раз)');
+daily.editDailyExpense(outside.id, outsideDone);
+$('df-cancel').fire('click');
+ok(outsideBack === 2 && $('df-banner').hidden === true, 'отмена тоже возвращает');
+daily.editDailyExpense(outside.id, outsideDone);
+confirmAnswer = false; await $('df-delete').fireAsync('click'); confirmAnswer = true;
+ok(outsideBack === 2, 'отказ в подтверждении удаления никуда не возвращает');
+// из самого списка расходов возврат «наружу» не нужен
+$('daily-list').children.find((li) => li.textContent.includes('12')).fire('click');
+$('df-amount').value = '13';
+await $('daily-form').fireAsync('submit');
+ok(outsideBack === 2, 'расход, открытый из списка, наружу не возвращает');
+ok(daily.editDailyExpense(99999, outsideDone) === false && outsideBack === 2, 'несуществующий расход не открывается');
+// начали правку из аналитики, но открыли другой расход из списка: возврата «наружу» уже нет
+daily.editDailyExpense(outside.id, outsideDone);
+$('daily-list').children[0].fire('click');
+await $('daily-form').fireAsync('submit');
+ok(outsideBack === 2, 'после выбора другого расхода из списка возврат «наружу» сбрасывается');
+daily.editDailyExpense(outside.id, outsideDone);
+confirmAnswer = true; await $('df-delete').fireAsync('click');
+ok(outsideBack === 3 && !(await storage.getDailyExpenses()).some((e) => e.id === outside.id), 'удаление возвращает и удаляет расход');
+
 // 13. Режим аналитики запоминается
 ok(storage.getStatsScope() === 'all', 'по умолчанию аналитика показывает всё');
 for (const scope of ['car', 'trips', 'daily', 'all']) { storage.setStatsScope(scope); ok(storage.getStatsScope() === scope, `режим «${scope}» запоминается`); }

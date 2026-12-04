@@ -1,5 +1,6 @@
 // stats.js — подсчёты для вкладки "Статистика".
 // Только данные на входе и результат на выходе: без экрана и без базы, поэтому всё проверяется тестами.
+import { num } from './format.js';
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -191,6 +192,21 @@ export function byCategory(records, categories, { from, to }) {
     .sort((a, b) => b.amount - a.amount);
 }
 
+// Записи одной категории за период для экрана «Расходы категории»: от новых к старым.
+// note — всё, что видно в журнале кроме суммы: комментарий, пробег, литры.
+export function categoryRecords(records, categoryId, { from, to }) {
+  return records
+    .filter((r) => r.category_id === categoryId && r.date >= from && r.date <= to)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+    .map((r) => ({
+      source: 'car',
+      id: r.id,
+      date: r.date,
+      amount: amountOf(r),
+      note: [r.comment, r.mileage ? `${num(r.mileage)} км` : '', r.liters ? `${num(r.liters, 2)} л` : ''].filter(Boolean).join(' · '),
+    }));
+}
+
 // ---------- Всё вместе: модель для экрана ----------
 
 // kind       — выбранный период ('month' | 'year' | 'lastYear' | 'all')
@@ -237,6 +253,7 @@ export function buildStatsModel({ kind, records, categories, today, month = null
 
   return {
     kind,
+    range: { from: period.from, to: period.to }, // границы периода: по ним открывается список расходов категории
     grouping: period.grouping,
     title: period.title,
     rangeText: text,

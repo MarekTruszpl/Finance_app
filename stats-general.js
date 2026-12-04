@@ -4,6 +4,8 @@
 import {
   getPeriod, groupRanges, cumulativeByDay, rangeText, monthNavigation, amountOf,
 } from './stats.js';
+import { num, moneyAuto } from './format.js';
+import { BASE_CURRENCY } from './defaults.js';
 
 const round2 = (n) => Math.round(n * 100) / 100;
 const parse = (isoDate) => isoDate.split('-').map(Number);
@@ -16,22 +18,43 @@ export const SOURCES = [
 ];
 const sourceLabel = (key) => SOURCES.find((s) => s.key === key)?.label ?? key;
 
-// Приводит расходы всех разделов к одному виду: { date, amount (в злотых), source, categoryId, categoryName }
+// Приводит расходы всех разделов к одному виду:
+// { id, date, amount (в злотых), source, categoryId, key ('раздел:категория'), categoryName, note }
 // Поездки считаем по amount_base: он уже пересчитан в злотые по курсу самого расхода.
+// note — подпись для списка расходов категории: комментарий, пробег и литры, название поездки, сумма в валюте.
 export function buildGeneralItems({
   carRecords = [], carCategories = [],
   dailyExpenses = [], dailyCategories = [],
-  tripExpenses = [], tripCategories = [],
+  tripExpenses = [], tripCategories = [], trips = [],
 }) {
   const nameIn = (categories) => (id) => categories.find((c) => c.id === id)?.name ?? 'Без категории';
   const car = nameIn(carCategories);
   const daily = nameIn(dailyCategories);
-  const trips = nameIn(tripCategories);
+  const tripCat = nameIn(tripCategories);
+  const join = (...parts) => parts.filter(Boolean).join(' · ');
+  const base = (source, id) => ({ source, key: `${source}:${id}`, categoryId: id });
   return [
-    ...carRecords.map((r) => ({ date: r.date, amount: amountOf(r), source: 'car', categoryId: r.category_id, categoryName: car(r.category_id) })),
-    ...dailyExpenses.map((e) => ({ date: e.date, amount: e.amount, source: 'daily', categoryId: e.category_id, categoryName: daily(e.category_id) })),
-    ...tripExpenses.map((e) => ({ date: e.date, amount: e.amount_base, source: 'trips', categoryId: e.category_id, categoryName: trips(e.category_id) })),
+    ...carRecords.map((r) => ({
+      id: r.id, date: r.date, amount: amountOf(r), ...base('car', r.category_id), categoryName: car(r.category_id),
+      note: join(r.comment, r.mileage ? `${num(r.mileage)} км` : '', r.liters ? `${num(r.liters, 2)} л` : ''),
+    })),
+    ...dailyExpenses.map((e) => ({
+      id: e.id, date: e.date, amount: e.amount, ...base('daily', e.category_id), categoryName: daily(e.category_id), note: e.comment ?? '',
+    })),
+    ...tripExpenses.map((e) => ({
+      id: e.id, date: e.date, amount: e.amount_base, ...base('trips', e.category_id), categoryName: tripCat(e.category_id),
+      note: join(trips.find((t) => t.id === e.trip_id)?.name, e.comment, e.currency && e.currency !== BASE_CURRENCY ? moneyAuto(e.amount, e.currency) : ''),
+    })),
   ];
+}
+
+// Расходы одной категории за период для экрана «Расходы категории»: от новых к старым.
+// key — ключ строки списка категорий ('daily:20'): так категории с одним названием в разных разделах не смешиваются.
+export function categoryEntries(items, key, { from, to }) {
+  return items
+    .filter((i) => i.key === key && i.date >= from && i.date <= to)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+    .map((i) => ({ source: i.source, id: i.id, date: i.date, amount: i.amount, note: i.note }));
 }
 
 // Сколько дней в периоде (обе границы входят)
@@ -130,6 +153,7 @@ export function buildGeneralModel({ kind, items: allItems, today, month = null, 
   return {
     kind,
     only,
+    range: { from: period.from, to: period.to }, // границы периода: по ним открывается список расходов категории
     grouping: period.grouping,
     title: period.title,
     rangeText: text,

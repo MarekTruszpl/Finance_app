@@ -5,6 +5,7 @@ import { money, num, plural, symbolOf } from './format.js';
 import { SOURCES } from './stats-general.js';
 import { renderLineChart, renderBarChart, renderLegend } from './charts.js';
 import { box, tile, showHint, showInfo, renderStatsHeader } from './stats-view.js';
+import { makePressable } from './category-detail-view.js';
 
 const $ = (id) => document.getElementById(id);
 const symbol = symbolOf(BASE_CURRENCY);
@@ -80,7 +81,7 @@ function renderCharts(model) {
 }
 
 // Строка со шкалой: название, доля полоской, сумма и процент справа
-function meterRow({ title, sub, source, amount, share }) {
+function meterRow({ title, sub, source, amount, share, onSelect }) {
   const li = document.createElement('li');
   const left = box('stat-cat-left');
   left.append(box('title', title));
@@ -93,6 +94,7 @@ function meterRow({ title, sub, source, amount, share }) {
   const right = box('right');
   right.append(box('title', money(amount)), box('sub', sub));
   li.append(left, right);
+  if (onSelect) makePressable(li, onSelect); // строку категории можно нажать: откроются её расходы за период
   return li;
 }
 
@@ -103,7 +105,7 @@ function renderSources(model) {
   );
 }
 
-function renderCategories(model) {
+function renderCategories(model, { onSelectCategory }) {
   const list = $('gen-categories');
   list.replaceChildren();
   if (model.categories.length === 0) {
@@ -115,7 +117,10 @@ function renderCategories(model) {
   }
   for (const c of model.categories) {
     const share = `${num(Math.round(c.share))}%`;
-    list.append(meterRow({ title: c.name, sub: model.only ? share : `${share} · ${c.sourceLabel}`, source: c.source, amount: c.amount, share: c.share }));
+    list.append(meterRow({
+      title: c.name, sub: model.only ? share : `${share} · ${c.sourceLabel}`, source: c.source, amount: c.amount, share: c.share,
+      onSelect: () => onSelectCategory(c),
+    }));
   }
 }
 
@@ -139,7 +144,7 @@ function renderGroups(model) {
   }
 }
 
-export function renderGeneralView(model) {
+export function renderGeneralView(model, { onSelectCategory = () => {} } = {}) {
   renderStatsHeader(model);
   renderSummary(model);
   $('gen-empty').hidden = !model.isEmpty;
@@ -147,6 +152,6 @@ export function renderGeneralView(model) {
   if (model.isEmpty) return;
   renderCharts(model);
   renderSources(model);
-  renderCategories(model);
+  renderCategories(model, { onSelectCategory });
   renderGroups(model);
 }

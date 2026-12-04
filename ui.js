@@ -515,6 +515,7 @@ export function onDelete(callback) {
 export function showScreen(name) {
   $('screen-main').hidden = name !== 'main';
   $('screen-settings').hidden = name !== 'settings';
+  $('screen-category').hidden = name !== 'category';
   window.scrollTo(0, 0);
 }
 export function onOpenSettings(callback) {

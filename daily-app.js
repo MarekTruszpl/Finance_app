@@ -20,6 +20,7 @@ let categories = [];       // категории раздела (все, вкл�
 let shownMonth = null;     // 'ГГГГ-ММ'; null — текущий месяц
 let editingId = null;      // id изменяемого расхода; null — новый
 let hooks = { beforeChange: async () => {}, afterChange: () => {} };
+let returnHook = null;     // что сделать после изменения, удаления или отмены, если расход открыли из «Аналитики»
 
 const categoryName = (id) => categories.find((c) => c.id === id)?.name ?? 'Без категории';
 const currentMonth = () => monthOf(today());
@@ -50,12 +51,13 @@ function render() {
       expenses: sortDaily(expensesOfMonth(expenses, month)),
       categoryName,
     },
-    { onSelectExpense: openForEdit },
+    { onSelectExpense: (e) => openForEdit(e) },
   );
 }
 
 function resetForm() {
   editingId = null;
+  returnHook = null;
   renderChips(null);
   view.fillForm({ date: today(), categoryId: null, amount: '', comment: '' }, { isEdit: false });
 }
@@ -76,8 +78,10 @@ async function reloadAndRender() {
 
 // ---------- Ввод ----------
 
-function openForEdit(expense) {
+// hook — вернуться туда, откуда открыли расход (список категории в «Аналитике»); из списка расходов hook не нужен
+function openForEdit(expense, hook = null) {
   editingId = expense.id;
+  returnHook = hook;
   renderChips(expense.category_id);
   view.fillForm(
     { date: expense.date, categoryId: expense.category_id, amount: expense.amount, comment: expense.comment },
@@ -85,6 +89,14 @@ function openForEdit(expense) {
   );
   window.scrollTo(0, 0);
   view.focusAmount();
+}
+
+// Открыть расход на изменение из другого места (из «Аналитики»); onDone вызывается после сохранения, удаления или отмены
+export function editDailyExpense(id, onDone) {
+  const expense = expenses.find((e) => e.id === id);
+  if (!expense) return false;
+  openForEdit(expense, onDone);
+  return true;
 }
 
 async function handleSubmit() {
@@ -102,6 +114,7 @@ async function handleSubmit() {
     const id = await saveDailyExpense(result.expense);
     hooks.afterChange();
     const isEdit = editingId !== null;
+    const hook = isEdit ? returnHook : null;
     // Расход мог попасть в другой месяц (дату изменили): показываем этот месяц, чтобы он был виден в списке
     const month = monthOf(result.expense.date);
     shownMonth = month === currentMonth() ? null : month;
@@ -109,6 +122,7 @@ async function handleSubmit() {
     resetForm();
     if (isEdit) {
       showToast('Изменения сохранены');
+      if (hook) hook();
     } else {
       showToast('Расход сохранён', {
         label: 'Изменить',
@@ -125,7 +139,9 @@ async function handleSubmit() {
 }
 
 function handleCancel() {
+  const hook = returnHook;
   resetForm();
+  if (hook) hook();
 }
 
 async function handleDelete() {
@@ -136,9 +152,11 @@ async function handleDelete() {
     await hooks.beforeChange();
     await deleteDailyExpense(expense.id);
     hooks.afterChange();
+    const hook = returnHook;
     await reloadAndRender();
     resetForm();
     showToast('Расход удалён');
+    if (hook) hook();
   } catch (err) {
     console.error(err);
     showToast('Не удалось удалить. Подробности в консоли.');

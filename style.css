@@ -788,6 +788,8 @@ body::before {
 /* Сумма расхода крупнее и жирнее остальных полей: 28px, то есть на 30% меньше итога месяца (40px) */
 #df-amount { height: 56px; font-size: 28px; font-weight: 700; }
 .daily-month { margin-top: 24px; }
+#screen-category .daily-hero { margin-top: 8px; margin-bottom: 16px; }
+.nav-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 55vw; }
 
 /* Единый переключатель (iOS-сегменты): аналитика, категории в настройках, «Ввод / Журнал» */
 .scope-switch { display: flex; margin: 0 0 16px; padding: 2px; background: var(--fill); border-radius: 9px; }

@@ -11,7 +11,7 @@ import { iconKeyFor } from './category-icons.js';
 import { parseCsv, normalizeNumberText, parseDateText, prepareImport, describeImport } from './importer.js';
 import {
   niceScale, percentChange, getPeriod, groupRanges, getMileageDriven, summarize,
-  cumulativeByDay, byCategory, buildStatsModel, shiftMonth, getHistoryOptions, buildHistory,
+  cumulativeByDay, byCategory, buildStatsModel, shiftMonth, getHistoryOptions, buildHistory, categoryRecords,
 } from './stats.js';
 import { lockAxis, swipeDirection, neighborTab } from './swipe.js';
 import { parseReceipt } from './receipt.js';
@@ -20,7 +20,7 @@ import {
   buildTripList, sortExpenses, formatTripDates, previewBase,
 } from './trips.js';
 import {
-  buildGeneralItems, summarizeGeneral, byGeneralCategory, bySource, buildGeneralModel,
+  buildGeneralItems, summarizeGeneral, byGeneralCategory, bySource, buildGeneralModel, categoryEntries,
 } from './stats-general.js';
 import {
   validateDailyExpense, monthOf, shiftMonth as dailyShiftMonth, formatMonthTitle, getMonthNav, sortDaily,
@@ -839,6 +839,51 @@ check('плитки: пустое и повтор по-прежнему ловя
 check('автомобиль: длинные названия по-прежнему можно (до 40)', validateCategory({ section: 'car', name: 'Электричество и зарядные станции', kind: 'regular' }, []).ok && !validateCategory({ section: 'car', name: 'а'.repeat(41), kind: 'regular' }, []).ok);
 check('самое длинное слово', longestWord('Кафе и рестораны') === 'рестораны' && longestWord('') === '' && longestWord(undefined) === '');
 check('стандартные категории расходов подходят под правила плиток', DEFAULT_DAILY_CATEGORIES.every((c) => c.name.length <= TILE_NAME_MAX && longestWord(c.name).length <= TILE_WORD_MAX));
+
+// ---------- Расходы одной категории за период ----------
+const cdItems = buildGeneralItems({
+  carRecords: [
+    { id: 1, date: '2026-11-05', category_id: 1, amount: 300, mileage: 32115, liters: 30.15, comment: 'АЗС у дома' },
+    { id: 2, date: '2026-11-20', category_id: 1, amount: 150, mileage: 32400 },
+    { id: 3, date: '2026-10-30', category_id: 1, amount: 99, mileage: 32000 },
+  ],
+  carCategories: [{ id: 1, name: 'Топливо', kind: 'fuel' }],
+  dailyExpenses: [
+    { id: 1, date: '2026-11-10', category_id: 1, amount: 40, comment: 'хлеб' },
+    { id: 2, date: '2026-11-10', category_id: 1, amount: 60, comment: '' },
+    { id: 3, date: '2026-11-11', category_id: 2, amount: 7, comment: '' },
+  ],
+  dailyCategories: [{ id: 1, name: 'Продукты' }, { id: 2, name: 'Дом' }],
+  tripExpenses: [{ id: 1, trip_id: 5, date: '2026-11-12', category_id: 1, amount: 100, currency: 'EUR', amount_base: 430, comment: 'ужин' }],
+  tripCategories: [{ id: 1, name: 'Еда' }],
+  trips: [{ id: 5, name: 'Берлин' }],
+});
+const cdRange = { from: '2026-11-01', to: '2026-11-30' };
+check('категория: у каждого расхода есть ключ раздела и категории', cdItems.every((i) => i.key === `${i.source}:${i.categoryId}`));
+const cdCar = categoryEntries(cdItems, 'car:1', cdRange);
+check('категория: только этот раздел и период, новые сверху', cdCar.map((e) => e.id).join() === '2,1' && cdCar.every((e) => e.date >= '2026-11-01'));
+check('категория: границы периода входят', categoryEntries(cdItems, 'car:1', { from: '2026-11-05', to: '2026-11-05' }).length === 1);
+check('категория: с одним номером в разных разделах не смешиваются', categoryEntries(cdItems, 'daily:1', cdRange).length === 2 && categoryEntries(cdItems, 'trips:1', cdRange).length === 1);
+check('категория: при одной дате позднее добавленные выше', categoryEntries(cdItems, 'daily:1', cdRange).map((e) => e.id).join() === '2,1');
+check('категория: подпись автомобиля — комментарий, пробег, литры', cdCar[1].note.includes('АЗС у дома') && cdCar[1].note.includes('км') && cdCar[1].note.includes('30,15 л'));
+check('категория: без комментария и литров только пробег', cdCar[0].note.endsWith('км') && !cdCar[0].note.includes(' л'));
+check('категория: подпись расходов — комментарий', categoryEntries(cdItems, 'daily:1', cdRange).map((e) => e.note).join() === ',хлеб');
+const cdTrip = categoryEntries(cdItems, 'trips:1', cdRange)[0];
+check('категория: подпись поездки — название, комментарий и сумма в валюте', cdTrip.note.includes('Берлин') && cdTrip.note.includes('ужин') && cdTrip.note.includes('€') && cdTrip.amount === 430);
+check('категория: нет расходов — пустой список', categoryEntries(cdItems, 'car:99', cdRange).length === 0);
+const cdRecs = categoryRecords([
+  { id: 1, date: '2026-11-05', category_id: 1, amount: 300, amount_base: 310, mileage: 32115, liters: 30.15, comment: 'АЗС' },
+  { id: 2, date: '2026-11-20', category_id: 1, amount: 150, mileage: 32400 },
+  { id: 3, date: '2026-11-21', category_id: 2, amount: 5, mileage: 32410 },
+  { id: 4, date: '2026-10-01', category_id: 1, amount: 1, mileage: 1 },
+], 1, cdRange);
+check('автомобиль: записи категории за период, новые сверху', cdRecs.map((e) => e.id).join() === '2,1');
+check('автомобиль: сумма в злотых (amount_base важнее), подпись с пробегом и литрами', cdRecs[1].amount === 310 && cdRecs[1].note.includes('АЗС') && cdRecs[1].note.includes('30,15 л'));
+const rangeModel = buildGeneralModel({ kind: 'month', items: cdItems, today: '2026-11-29' });
+check('модель: границы периода для списка категории', rangeModel.range.from === '2026-11-01' && rangeModel.range.to === '2026-11-29');
+check('модель автомобиля: тоже отдаёт границы периода', buildStatsModel({ kind: 'month', records: [], categories: [], today: '2026-11-29' }).range.from === '2026-11-01');
+check('категория: у расхода указан раздел и номер (чтобы открыть его на изменение)', cdCar.every((e) => e.source === 'car' && Number.isInteger(e.id)) && categoryEntries(cdItems, 'daily:1', cdRange).every((e) => e.source === 'daily') && cdTrip.source === 'trips');
+check('автомобиль: у записи указан раздел', cdRecs.every((e) => e.source === 'car'));
 
 const failed = results.filter((r) => !r.ok);
 console.log(`Тесты: ${results.length - failed.length} из ${results.length} пройдено`);

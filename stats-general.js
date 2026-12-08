@@ -108,6 +108,37 @@ export function bySource(summary) {
     .sort((a, b) => b.amount - a.amount);
 }
 
+// График одной категории за выбранный период (для экрана «Расходы категории»).
+// model — модель аналитики (общая или автомобиля): из неё берутся период, группировка и подписи.
+// Месяц: линия нарастающим итогом по дням, этот месяц и прошлый. Год и «всё время»: столбики по месяцам или годам.
+export function buildCategoryChart(items, key, model) {
+  const own = items.filter((i) => i.key === key);
+  if (model.grouping === 'day' && model.compareRange) {
+    const [y, m] = parse(model.range.from);
+    const d = parse(model.range.to)[2]; // до сегодня или весь месяц
+    const [py, pm] = parse(model.compareRange.from);
+    return {
+      type: 'cumulative',
+      currentLabel: model.title,
+      previousLabel: model.compareTitle,
+      current: cumulativeByDay(own, y, m, d),
+      previous: cumulativeByDay(own, py, pm, new Date(py, pm, 0).getDate()),
+    };
+  }
+  const groups = model.groups.map((g) => {
+    const inGroup = own.filter((i) => i.date >= g.from && i.date <= g.to);
+    return { label: g.label, title: g.title, total: round2(inGroup.reduce((sum, i) => sum + i.amount, 0)), count: inGroup.length };
+  });
+  return {
+    type: 'bars',
+    unit: model.grouping === 'year' ? 'годам' : 'месяцам',
+    labels: groups.map((g) => g.label),
+    titles: groups.map((g) => g.title),
+    values: groups.map((g) => g.total),
+    counts: groups.map((g) => g.count),
+  };
+}
+
 // ---------- Всё вместе: модель для экрана ----------
 
 // kind  — период ('month' | 'year' | 'lastYear' | 'all'); items — результат buildGeneralItems;
@@ -154,6 +185,7 @@ export function buildGeneralModel({ kind, items: allItems, today, month = null, 
     kind,
     only,
     range: { from: period.from, to: period.to }, // границы периода: по ним открывается список расходов категории
+    compareRange: period.compare ? { from: period.compare.from, to: period.compare.to } : null, // период сравнения (для графика категории)
     grouping: period.grouping,
     title: period.title,
     rangeText: text,

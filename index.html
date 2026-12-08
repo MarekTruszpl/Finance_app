@@ -477,6 +477,16 @@
         <div class="daily-total" id="cd-total"></div>
         <div class="daily-sub" id="cd-sub"></div>
       </div>
+      <!-- График этой категории за период: линия нарастающим итогом (месяц) или столбики по месяцам (год, всё время) -->
+      <div id="cd-chart-block">
+        <h2 id="cd-chart-title"></h2>
+        <div class="chart-card">
+          <div id="cd-chart"></div>
+          <div class="legend" id="cd-legend"></div>
+          <div class="chart-info" id="cd-chart-info" aria-live="polite"></div>
+        </div>
+      </div>
+      <h2>Расходы</h2>
       <ul id="cd-list" class="group records"></ul>
       <p class="footer">Нажмите на расход, чтобы изменить или удалить его.</p>
     </main>

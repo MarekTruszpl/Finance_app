@@ -25,7 +25,7 @@ import {
 import {
   renderStatsView, readStatsPeriod, onStatsPeriodChange, onMonthNav, onStatsScopeChange, setStatsScope as showStatsScope,
 } from './stats-view.js';
-import { buildGeneralItems, buildGeneralModel, categoryEntries } from './stats-general.js';
+import { buildGeneralItems, buildGeneralModel, categoryEntries, buildCategoryChart } from './stats-general.js';
 import { renderGeneralView } from './stats-general-view.js';
 import { renderCategoryDetail, onCategoryBack } from './category-detail-view.js';
 import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories, editTripExpense } from './trips-app.js';
@@ -704,6 +704,9 @@ function openCategoryDetail(c) {
 function showCategoryDetail(c) {
   openedCategory = c;
   const car = statsScope === 'car';
+  // В режиме «Авто» категории считаются по записям автомобиля, в остальных — по общему списку расходов
+  const items = car ? buildGeneralItems({ carRecords: records, carCategories: categories }) : statsItems;
+  const key = car ? `car:${c.id}` : c.key;
   const entries = car
     ? categoryRecords(records, c.id, statsModel.range)
     : categoryEntries(statsItems, c.key, statsModel.range);
@@ -712,6 +715,8 @@ function showCategoryDetail(c) {
     source: !car && !statsModel.only ? c.sourceLabel : '', // в режиме «Все» подписываем раздел
     rangeText: statsModel.rangeText,
     entries,
+    chart: buildCategoryChart(items, key, statsModel), // как менялись траты по этой категории за период
+    section: key.split(':')[0],
     onSelectEntry: editFromCategory,
   });
   ui.showScreen('category');

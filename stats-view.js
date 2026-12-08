@@ -4,7 +4,6 @@ import { BASE_CURRENCY } from './defaults.js';
 import { num, money, symbolOf } from './format.js';
 import { percentChange } from './stats.js';
 import { renderLineChart, renderBarChart, renderLegend } from './charts.js';
-import { makePressable } from './category-detail-view.js';
 
 const $ = (id) => document.getElementById(id);
 const symbol = symbolOf(BASE_CURRENCY);
@@ -31,6 +30,19 @@ export function setStatsScope(scope) {
 export function onMonthNav(callback) {
   $('month-prev').addEventListener('click', () => callback(-1));
   $('month-next').addEventListener('click', () => callback(1));
+}
+
+// Строка списка, на которую можно нажать (мышью, пальцем или клавишей Enter / пробел)
+export function makePressable(li, onSelect) {
+  li.setAttribute('role', 'button');
+  li.tabIndex = 0;
+  li.addEventListener('click', onSelect);
+  li.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onSelect();
+    }
+  });
 }
 
 export function box(className, text) {

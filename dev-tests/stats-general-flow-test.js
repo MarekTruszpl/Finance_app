@@ -150,6 +150,28 @@ $('cd-list').children[0].listeners.keydown[0]({ key: 'Enter', preventDefault() {
 ok(openedEntries.length === 2 && openedEntries[1].source === 'daily' && openedEntries[1].id === 7, 'Enter тоже открывает расход');
 renderCategoryDetail({ title: 'Топливо', rangeText: 'Декабрь', entries: [{ date: '2026-12-01', amount: 300, note: '' }] });
 ok($('cd-sub').textContent === '1 расход · Декабрь', 'без раздела: «1 расход · период»: ' + $('cd-sub').textContent);
+// График категории на экране списка
+const { buildCategoryChart } = await import('./stats-general.js');
+const chartItems = buildGeneralItems({
+  dailyExpenses: [{ id: 1, date: '2026-11-10', category_id: 20, amount: 40 }, { id: 2, date: '2026-10-05', category_id: 20, amount: 60 }],
+  dailyCategories: [{ id: 20, name: 'Продукты' }],
+});
+renderCategoryDetail({ title: 'Продукты', rangeText: 'Ноябрь', entries: [], section: 'daily',
+  chart: buildCategoryChart(chartItems, 'daily:20', buildGeneralModel({ kind: 'month', items: chartItems, today })) });
+ok($('cd-chart-block').hidden === false && $('cd-chart-title').textContent.includes('нарастающим'), 'месяц: график показан, заголовок: ' + $('cd-chart-title').textContent);
+ok($('cd-chart').children[0].find((n) => n.tag === 'polyline').length === 2 && $('cd-legend').children.length === 2 && $('cd-chart-info').hidden === true, 'месяц: две линии и легенда из двух');
+renderCategoryDetail({ title: 'Продукты', rangeText: 'Год', entries: [], section: 'daily',
+  chart: buildCategoryChart(chartItems, 'daily:20', buildGeneralModel({ kind: 'year', items: chartItems, today })) });
+ok($('cd-chart-title').textContent.includes('по месяцам'), 'год: столбики по месяцам');
+const catBars = $('cd-chart').children[0].find((n) => n.tag === 'rect' && n.attrs.class?.startsWith('bar-src-'));
+ok(catBars.length > 0 && catBars.every((b) => b.attrs.class === 'bar-src-daily'), 'столбики цвета раздела (зелёные у расходов): ' + catBars.length);
+ok($('cd-legend').children.length === 1 && $('cd-chart-info').hidden === false, 'легенда из одной категории, подсказка «нажмите на столбец»');
+$('cd-chart').children[0].find((n) => n.attrs.class === 'bar-hit')[10].fire('click');
+ok($('cd-chart-info').textContent.includes('Ноябрь 2026') && $('cd-chart-info').textContent.includes('Расходов') && $('cd-chart-info').textContent.includes('40'), 'по нажатию — подробности месяца: ' + $('cd-chart-info').textContent);
+renderCategoryDetail({ title: 'Пусто', rangeText: 'Год', entries: [], chart: buildCategoryChart(chartItems, 'daily:99', buildGeneralModel({ kind: 'year', items: chartItems, today })) });
+ok($('cd-chart-block').hidden === true, 'нет расходов: график скрыт');
+renderCategoryDetail({ title: 'Без графика', rangeText: 'Год', entries: [] });
+ok($('cd-chart-block').hidden === true, 'график не передан: блок скрыт');
 renderCategoryDetail({ title: 'Пусто', rangeText: 'Декабрь', entries: [] });
 ok($('cd-list').children.length === 1 && $('cd-list').children[0].className === 'empty' && $('cd-total').textContent.includes('0'), 'пустой список: подсказка и ноль');
 

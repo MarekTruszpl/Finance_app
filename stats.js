@@ -254,6 +254,7 @@ export function buildStatsModel({ kind, records, categories, today, month = null
   return {
     kind,
     range: { from: period.from, to: period.to }, // границы периода: по ним открывается список расходов категории
+    compareRange: period.compare ? { from: period.compare.from, to: period.compare.to } : null, // период сравнения (для графика категории)
     grouping: period.grouping,
     title: period.title,
     rangeText: text,

@@ -20,7 +20,7 @@ import {
   buildTripList, sortExpenses, formatTripDates, previewBase,
 } from './trips.js';
 import {
-  buildGeneralItems, summarizeGeneral, byGeneralCategory, bySource, buildGeneralModel, categoryEntries,
+  buildGeneralItems, summarizeGeneral, byGeneralCategory, bySource, buildGeneralModel, categoryEntries, buildCategoryChart,
 } from './stats-general.js';
 import {
   validateDailyExpense, monthOf, shiftMonth as dailyShiftMonth, formatMonthTitle, getMonthNav, sortDaily,
@@ -884,6 +884,24 @@ check('модель: границы периода для списка кате�
 check('модель автомобиля: тоже отдаёт границы периода', buildStatsModel({ kind: 'month', records: [], categories: [], today: '2026-11-29' }).range.from === '2026-11-01');
 check('категория: у расхода указан раздел и номер (чтобы открыть его на изменение)', cdCar.every((e) => e.source === 'car' && Number.isInteger(e.id)) && categoryEntries(cdItems, 'daily:1', cdRange).every((e) => e.source === 'daily') && cdTrip.source === 'trips');
 check('автомобиль: у записи указан раздел', cdRecs.every((e) => e.source === 'car'));
+
+// ---------- График одной категории ----------
+const ccMonth = buildCategoryChart(cdItems, 'car:1', rangeModel);
+check('график категории, месяц: линия нарастающим итогом', ccMonth.type === 'cumulative' && ccMonth.current.length === 29 && ccMonth.previous.length === 31);
+check('график категории: этот месяц 300 + 150 = 450, прошлый 99', ccMonth.current.at(-1) === 450 && ccMonth.previous.at(-1) === 99);
+check('график категории: растёт по дням (5-го уже 300, 4-го ещё 0, 20-го 450)', ccMonth.current[3] === 0 && ccMonth.current[4] === 300 && ccMonth.current[19] === 450);
+check('график категории: подписи этого и прошлого месяца', ccMonth.currentLabel === 'Ноябрь 2026' && ccMonth.previousLabel === 'Октябрь 2026');
+check('график категории: другая категория считается отдельно', buildCategoryChart(cdItems, 'daily:1', rangeModel).current.at(-1) === 100 && buildCategoryChart(cdItems, 'trips:1', rangeModel).current.at(-1) === 430);
+check('график категории: пустая категория — нули', buildCategoryChart(cdItems, 'car:99', rangeModel).current.every((v) => v === 0));
+const ccYear = buildCategoryChart(cdItems, 'car:1', buildGeneralModel({ kind: 'year', items: cdItems, today: '2026-11-29' }));
+check('график категории, год: столбики по месяцам до текущего', ccYear.type === 'bars' && ccYear.unit === 'месяцам' && ccYear.labels.length === 11 && ccYear.values.length === 11);
+check('график категории, год: октябрь 99, ноябрь 450, остальные нули', ccYear.values[9] === 99 && ccYear.values[10] === 450 && ccYear.values.slice(0, 9).every((v) => v === 0));
+check('график категории, год: число расходов в месяце', ccYear.counts[10] === 2 && ccYear.counts[9] === 1 && ccYear.titles[10] === 'Ноябрь 2026');
+const ccAll = buildCategoryChart(cdItems, 'daily:1', buildGeneralModel({ kind: 'all', items: cdItems, today: '2026-11-29' }));
+check('график категории, всё время: столбики с первого расхода', ccAll.type === 'bars' && ccAll.labels.length === 2 && ccAll.values[1] === 100);
+const ccCarModel = buildStatsModel({ kind: 'month', records: [{ id: 1, date: '2026-11-05', category_id: 1, amount: 300, mileage: 1000 }], categories: [{ id: 1, name: 'Топливо', kind: 'fuel' }], today: '2026-11-29' });
+const ccCar = buildCategoryChart(buildGeneralItems({ carRecords: [{ id: 1, date: '2026-11-05', category_id: 1, amount: 300, mileage: 1000 }], carCategories: [{ id: 1, name: 'Топливо', kind: 'fuel' }] }), 'car:1', ccCarModel);
+check('график категории: работает и с моделью автомобиля', ccCar.type === 'cumulative' && ccCar.current.at(-1) === 300 && ccCarModel.compareRange.from === '2026-10-01');
 
 const failed = results.filter((r) => !r.ok);
 console.log(`Тесты: ${results.length - failed.length} из ${results.length} пройдено`);

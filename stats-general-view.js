@@ -4,8 +4,7 @@ import { BASE_CURRENCY } from './defaults.js';
 import { money, num, plural, symbolOf } from './format.js';
 import { SOURCES } from './stats-general.js';
 import { renderLineChart, renderBarChart, renderLegend } from './charts.js';
-import { box, tile, showHint, showInfo, renderStatsHeader } from './stats-view.js';
-import { makePressable } from './category-detail-view.js';
+import { box, tile, showHint, showInfo, renderStatsHeader, makePressable } from './stats-view.js';
 
 const $ = (id) => document.getElementById(id);
 const symbol = symbolOf(BASE_CURRENCY);

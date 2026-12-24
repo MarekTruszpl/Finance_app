@@ -1,9 +1,11 @@
 // importer.js — разбор CSV (например, выгрузки из Google Таблицы) и подготовка записей к импорту.
 // Здесь нет работы с экраном и базой: на входе текст файла, на выходе список готовых записей и ошибок.
 import { validateRecord, isRealDate } from './logic.js';
+import { SECTIONS } from './defaults.js';
 
 // Названия колонок, которые мы узнаём (без учёта регистра). Можно дополнять.
 const HEADER_ALIASES = {
+  section: ['раздел'], // есть в выгрузке самого приложения
   date: ['data', 'date', 'дата'],
   amount: ['koszt', 'kwota', 'cena', 'cost', 'amount', 'сумма', 'стоимость'],
   mileage: ['przebieg', 'mileage', 'пробег'],
@@ -192,6 +194,13 @@ export function prepareImport(text, { section, categories, defaultCategoryId, ex
     const line = i + 1;
     const dateText = cell(row, columns.date);
     const mileageText = cell(row, columns.mileage);
+
+    // Выгрузка приложения содержит все разделы: чужие строки не должны стать записями автомобиля
+    const sectionName = normalizeText(cell(row, columns.section));
+    if (sectionName !== '' && sectionName !== normalizeText(SECTIONS[section].name)) {
+      skipped++;
+      continue;
+    }
 
     // Строки без даты и пробега (пустые, "Итого" и т.п.) — не записи
     if (dateText === '' && mileageText === '') {

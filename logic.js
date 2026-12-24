@@ -409,12 +409,20 @@ function csvCell(value, isText = false) {
 
 const csvNumber = (n) => (n == null ? '' : String(n).replace('.', ','));
 
-export function buildCsv(records, categories) {
+// Один файл на все разделы. Записи поездок и расходов лежат в своих таблицах без поля section,
+// поэтому добавляем его здесь.
+export function buildCsv(records, categories, { trips = [], tripExpenses = [], dailyExpenses = [] } = {}) {
+  const tripById = Object.fromEntries(trips.map((t) => [t.id, t.name]));
+  const all = [
+    ...records,
+    ...tripExpenses.map((e) => ({ ...e, section: 'travel', trip: tripById[e.trip_id] })),
+    ...dailyExpenses.map((e) => ({ ...e, section: 'daily' })),
+  ];
   const nameById = Object.fromEntries(categories.map((c) => [c.id, c.name]));
   const baseSymbol = CURRENCIES.find((c) => c.code === BASE_CURRENCY)?.symbol ?? BASE_CURRENCY;
-  const header = ['Раздел', 'Дата', 'Категория', 'Пробег', 'Сумма', 'Валюта', 'Курс', `Сумма в ${baseSymbol}`, 'Литры', 'Комментарий'];
+  const header = ['Раздел', 'Дата', 'Категория', 'Пробег', 'Сумма', 'Валюта', 'Курс', `Сумма в ${baseSymbol}`, 'Литры', 'Поездка', 'Комментарий'];
 
-  const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+  const sorted = all.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
   const rows = sorted.map((r) => [
     csvCell(SECTIONS[r.section]?.name ?? r.section, true),
     r.date, // ГГГГ-ММ-ДД: таблицы понимают этот формат при любых региональных настройках
@@ -425,6 +433,7 @@ export function buildCsv(records, categories) {
     csvNumber(r.rate ?? 1),
     csvNumber(r.amount_base ?? r.amount),
     csvNumber(r.liters),
+    csvCell(r.trip, true),
     csvCell(r.comment, true),
   ].join(';'));
 

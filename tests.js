@@ -195,11 +195,20 @@ check('копия: пустые категории -> ошибка', !validateBa
 
 // CSV
 const csv = buildCsv(bRecs, bCats).split('\r\n');
-check('csv: заголовок', csv[0] === 'Раздел;Дата;Категория;Пробег;Сумма;Валюта;Курс;Сумма в zł;Литры;Комментарий');
+check('csv: заголовок', csv[0] === 'Раздел;Дата;Категория;Пробег;Сумма;Валюта;Курс;Сумма в zł;Литры;Поездка;Комментарий');
 check('csv: сортировка по дате', csv[1].includes('2026-02-10') && csv[3].includes('2026-03-01'));
-check('csv: запятая вместо точки, пустой комментарий', csv[3] === 'Автомобиль;2026-03-01;Топливо;100000;3200,5;PLN;1;3200,5;50;');
+check('csv: запятая вместо точки, пустой комментарий', csv[3] === 'Автомобиль;2026-03-01;Топливо;100000;3200,5;PLN;1;3200,5;50;;');
 check('csv: ; и кавычки в комментарии экранируются', csv[1].endsWith('"Масло; фильтр ""Mann"""'));
 check('csv: формула в комментарии обезврежена', csv[2].endsWith("'=1+1"));
+
+const fullCsv = buildCsv(bRecs, bCats, {
+  trips: [{ id: 1, name: 'Рим' }],
+  tripExpenses: [{ id: 1, trip_id: 1, date: '2026-04-01', category_id: 99, amount: 10, currency: 'EUR', rate: 4.3, amount_base: 43, comment: 'кофе' }],
+  dailyExpenses: [{ id: 1, date: '2026-04-02', category_id: 98, amount: 5.5, comment: 'хлеб' }],
+});
+check('csv: поездки и расходы тоже выгружаются', fullCsv.includes('Путешествия;2026-04-01;Без категории;;10;EUR;4,3;43;;Рим;кофе') && fullCsv.includes('Расходы;2026-04-02;Без категории;;5,5;PLN;1;5,5;;;хлеб'));
+const reimport = prepareImport(fullCsv, { section: 'car', categories: [{ id: 2, section: 'car', name: 'Ремонт', kind: 'regular' }], defaultCategoryId: 2 });
+check('csv: повторный импорт берёт только автомобиль', reimport.total === bRecs.length);
 
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));

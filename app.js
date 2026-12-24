@@ -451,7 +451,7 @@ function markBackupDone(isoString) {
 function handleCsv() {
   try {
     // '\uFEFF' в начале подсказывает таблицам, что файл в UTF-8 (иначе русские буквы ломаются)
-    ui.downloadFile(`finance-${today()}.csv`, '\uFEFF' + buildCsv(allRecords, allCategories), 'text/csv;charset=utf-8');
+    ui.downloadFile(`finance-${today()}.csv`, '\uFEFF' + buildCsv(allRecords, allCategories, { ...getTripsData(), ...getDailyData() }), 'text/csv;charset=utf-8');
     ui.showToast('Файл CSV скачан');
   } catch (err) {
     console.error(err);

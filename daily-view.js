@@ -3,6 +3,7 @@
 import { moneyAuto, formatDate, plural } from './format.js';
 import { iconKeyFor, buildCategoryIcon } from './category-icons.js';
 import { longestWord, TILE_WORD_MAX } from './logic.js';
+import { initComment, syncComment } from './autogrow.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -93,7 +94,8 @@ export function fillForm(values, { isEdit }) {
   $('df-banner').hidden = !isEdit;
   $('df-banner').textContent = 'Изменение расхода';
   $('df-amount').value = values.amount === '' ? '' : String(values.amount).replace('.', ',');
-  $('df-comment').value = values.comment;
+  $('df-comment').value = values.comment ?? '';
+  syncComment('df-comment');
   $('df-date').value = values.date;
   setSelectedCategory(values.categoryId);
   $('df-cancel').hidden = !isEdit;
@@ -163,3 +165,5 @@ export function bindDailyView(h) {
     $(id).addEventListener('change', clear);
   }
 }
+
+initComment('df-comment');

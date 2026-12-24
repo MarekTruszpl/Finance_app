@@ -128,6 +128,25 @@ main {
   caret-color: var(--tint);
 }
 .row input:focus, .row select:focus { outline: none; }
+
+/* Комментарий: подпись и счётчик сверху, поле на всю ширину растёт под весь текст */
+.row-comment { justify-content: space-between; padding-top: 12px; padding-bottom: 10px; }
+.count { font-size: 13px; color: var(--secondary); }
+.grow { display: grid; width: 100%; margin-top: 6px; }
+.grow textarea, .grow::after {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 2.6em;            /* две строки даже в пустом поле */
+  padding: 0;
+  border: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.grow::after { content: attr(data-value) " "; visibility: hidden; }
+.grow textarea { resize: none; overflow: hidden; color: var(--label); background: transparent; caret-color: var(--tint); -webkit-appearance: none; }
+.grow textarea:focus { outline: none; }
+.grow textarea::placeholder { color: var(--placeholder); }
 .row input::placeholder { color: var(--placeholder); }
 
 /* Дата: оставляем родной переключатель iOS, не растягиваем */
@@ -287,6 +306,8 @@ button.destructive { color: var(--red); }
 .navbar {
   position: sticky;
   top: env(safe-area-inset-top, 0px);
+  /* Тот же отступ в потоке страницы: иначе панель на iPhone сдвигается вниз и накрывает начало экрана */
+  margin-top: env(safe-area-inset-top, 0px);
   z-index: 2;
   padding: 8px max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
   background: var(--bar);

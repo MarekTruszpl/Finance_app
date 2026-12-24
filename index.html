@@ -122,9 +122,10 @@
               <p class="error" id="error-liters"></p>
             </div>
             <!-- Для всех остальных категорий -->
-            <div class="row" id="field-comment" hidden>
+            <div class="row row-comment" id="field-comment" hidden>
               <label for="comment">Комментарий</label>
-              <input type="text" id="comment" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-comment">
+              <span class="count" id="comment-count">0/200</span>
+              <div class="grow"><textarea id="comment" rows="1" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-comment"></textarea></div>
               <p class="error" id="error-comment"></p>
             </div>
           </div>
@@ -354,9 +355,10 @@
               <p class="hint" id="ef-rate-hint"></p>
               <p class="error" id="error-ef-rate"></p>
             </div>
-            <div class="row">
+            <div class="row row-comment">
               <label for="ef-comment">Комментарий</label>
-              <input type="text" id="ef-comment" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-ef-comment">
+              <span class="count" id="ef-comment-count">0/200</span>
+              <div class="grow"><textarea id="ef-comment" rows="1" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-ef-comment"></textarea></div>
               <p class="error" id="error-ef-comment"></p>
             </div>
           </div>
@@ -386,9 +388,10 @@
             <p class="error" id="error-df-categories"></p>
           </div>
           <div class="group">
-            <div class="row">
+            <div class="row row-comment">
               <label for="df-comment">Комментарий</label>
-              <input type="text" id="df-comment" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-df-comment">
+              <span class="count" id="df-comment-count">0/200</span>
+              <div class="grow"><textarea id="df-comment" rows="1" maxlength="200" placeholder="Необязательно" autocomplete="off" aria-describedby="error-df-comment"></textarea></div>
               <p class="error" id="error-df-comment"></p>
             </div>
             <div class="row">

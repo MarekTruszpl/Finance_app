@@ -2,6 +2,7 @@
 // только показать данные и считать то, что ввёл пользователь.
 import { BASE_CURRENCY, CURRENCIES } from './defaults.js';
 import { formatNumberInput } from './logic.js';
+import { initComment, syncComment } from './autogrow.js';
 
 const $ = (id) => document.getElementById(id);
 // Порядок = порядок полей на экране (курсор встанет на первое неверное)
@@ -395,6 +396,7 @@ export function focusField(id) {
 // После сохранения: дату, категорию, валюту и курс оставляем, остальное очищаем
 export function resetAfterSave() {
   for (const id of ['mileage', 'amount', 'liters', 'comment']) $(id).value = '';
+  syncComment('comment');
   showErrors({});
   refreshDiscard();
 }
@@ -410,6 +412,7 @@ function refreshDiscard() {
 export function onDiscard(callback) {
   $('discard').addEventListener('click', callback);
   for (const id of ['mileage', 'amount', 'liters', 'comment']) $(id).addEventListener('input', refreshDiscard);
+  initComment('comment');
   // Заметка о чеке скрывается и показывается в receipt-view.js; следим за ней, чтобы не связывать модули
   new MutationObserver(refreshDiscard).observe($('receipt-status'), { attributes: true, attributeFilter: ['hidden'] });
   refreshDiscard();
@@ -483,6 +486,7 @@ export function fillForm(record) {
   setRate(record.currency && record.currency !== BASE_CURRENCY ? record.rate : null);
   $('liters').value = record.liters != null ? formatNumberInput(formatRate(record.liters), { decimals: 2 }) : '';
   $('comment').value = record.comment ?? '';
+  syncComment('comment');
   showErrors({});
   window.scrollTo({ top: 0, behavior: 'smooth' }); // форма наверху, поднимаем экран к ней
 }
@@ -887,7 +891,7 @@ export function applyReceiptToForm({ date, amount, liters, categoryId, comment }
     $('category').value = String(categoryId);
   }
   if (liters != null) $('liters').value = formatNumberInput(formatRate(liters), { decimals: 2 });
-  if (comment && $('comment').value.trim() === '') $('comment').value = comment;
+  if (comment && $('comment').value.trim() === '') { $('comment').value = comment; syncComment('comment'); }
   showErrors({});
   refreshDiscard();
 }

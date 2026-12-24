@@ -3,6 +3,7 @@
 import { money, moneyAuto, formatDate, plural } from './format.js';
 import { CURRENCIES, BASE_CURRENCY } from './defaults.js';
 import { formatTripDates } from './trips.js';
+import { initComment, syncComment } from './autogrow.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -203,7 +204,8 @@ export function fillExpenseForm(values, { isEdit, tripName }) {
   $('ef-amount').value = values.amount === '' ? '' : String(values.amount).replace('.', ',');
   $('ef-currency').value = values.currency;
   $('ef-rate').value = values.rate === '' || values.rate == null ? '' : rateText(values.rate);
-  $('ef-comment').value = values.comment;
+  $('ef-comment').value = values.comment ?? '';
+  syncComment('ef-comment');
   $('ef-delete').hidden = !isEdit;
   showExpenseErrors({});
 }
@@ -258,3 +260,5 @@ export function bindTripsView(h) {
   }
 }
 
+
+initComment('ef-comment');

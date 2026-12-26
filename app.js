@@ -163,15 +163,18 @@ function setFormTrip(trip) {
   ui.setCurrencyEnabled(multiCurrency());
 }
 
-function startTripFuel(trip) {
+// Заправка из формы расхода поездки: проверяется и хранится как запись автомобиля.
+// Возвращает ошибки по полям или null, если сохранено.
+async function saveTripFuel(form, trip) {
   const fuel = getVisibleCategories(categories).find((c) => c.kind === 'fuel');
-  if (!fuel) return ui.showToast('Нет категории топлива. Добавьте её в настройках.');
-  if (editingId !== null || !ui.isFormUntouched()) return ui.showToast('Сначала закончите ввод в разделе «Автомобиль»');
-  ui.showScreen('main');
-  ui.showTab('entry');
-  setFormTrip(trip);
-  ui.selectCategory(fuel.id);
-  refreshForm();
+  if (!fuel) return { category: 'Нет категории топлива. Добавьте её в настройках.' };
+  const result = validateRecord({ ...form, categoryId: fuel.id, section: SECTION, trip_id: trip.id }, fuel, records);
+  if (!result.ok) return result.errors;
+  await ensureDailySnapshot();
+  await saveRecord(result.record);
+  noteChange();
+  await reload();
+  return null;
 }
 
 async function unlinkTripFuel(tripId) {
@@ -979,7 +982,8 @@ function registerServiceWorker() {
       beforeChange: ensureDailySnapshot,
       afterChange: noteChange,
       getFuel: () => tripFuelExpenses(allRecords),
-      addFuel: startTripFuel,
+      saveFuel: saveTripFuel,
+      lastMileage: () => getLastMileage(records),
       editFuel: (id) => {
         const record = records.find((r) => r.id === id);
         if (!record) return;

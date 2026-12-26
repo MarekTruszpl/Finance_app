@@ -277,7 +277,6 @@
             <div class="trip-sub" id="trip-sub"></div>
           </div>
           <button type="button" id="expense-new" class="primary">Добавить расход</button>
-          <button type="button" id="trip-fuel-new" class="primary">Топливо (моя машина)</button>
           <div id="trip-categories-block">
             <h2>По категориям</h2>
             <ul id="trip-categories" class="group records"></ul>
@@ -344,6 +343,17 @@
             </div>
           </div>
           <div class="group">
+            <div class="row" id="field-ef-mileage" hidden>
+              <label for="ef-mileage">Пробег, км</label>
+              <input type="text" id="ef-mileage" inputmode="numeric" placeholder="0" autocomplete="off" aria-describedby="ef-mileage-hint error-ef-mileage">
+              <p class="hint" id="ef-mileage-hint"></p>
+              <p class="error" id="error-ef-mileage"></p>
+            </div>
+            <div class="row" id="field-ef-liters" hidden>
+              <label for="ef-liters">Литры</label>
+              <input type="text" id="ef-liters" inputmode="decimal" placeholder="0" autocomplete="off" aria-describedby="error-ef-liters">
+              <p class="error" id="error-ef-liters"></p>
+            </div>
             <div class="row">
               <label for="ef-amount">Сумма</label>
               <input type="text" id="ef-amount" inputmode="decimal" placeholder="0" autocomplete="off" aria-describedby="ef-preview error-ef-amount">

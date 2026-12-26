@@ -205,12 +205,13 @@ function newExpense() {
   returnHook = null;
   const visible = getVisibleCategories(categories);
   const lastUsed = sortExpenses(ownExpenses(trip.id))[0]?.category_id; // категория прошлого расхода: удобно вносить подряд
-  view.fillExpenseCategories(visible, lastUsed);
+  view.fillExpenseCategories([...visible, { id: 'fuel', name: 'Топливо (моя машина)' }], lastUsed);
   view.fillExpenseForm(
     { date: defaultExpenseDate(trip), categoryId: lastUsed ?? null, amount: '', currency: trip.currency, rate: '', comment: '' },
     { isEdit: false, tripName: trip.name },
   );
   refreshExpenseRate({ forceDefault: true });
+  view.showFuelFields(hooks.lastMileage?.());
   go('expenseForm');
   view.focusExpenseAmount();
 }
@@ -222,6 +223,7 @@ function openExpenseForEdit(expense, hook = null) {
   editingExpenseId = expense.id;
   returnHook = hook;
   view.fillExpenseCategories(getVisibleCategories(categories, expense.category_id), expense.category_id);
+  view.showFuelFields(); // у обычного расхода полей заправки нет
   view.fillExpenseForm(
     { date: expense.date, categoryId: expense.category_id, amount: expense.amount, currency: expense.currency, rate: expense.rate, comment: expense.comment },
     { isEdit: true, tripName: trip.name },
@@ -242,6 +244,20 @@ export function editTripExpense(id, onDone) {
 async function handleExpenseSubmit() {
   const trip = currentTrip();
   const form = view.readExpenseForm();
+  if (form.categoryId === 'fuel') {
+    try {
+      const errors = await hooks.saveFuel(form, trip);
+      view.showExpenseErrors(errors ?? {});
+      if (errors) return;
+      await reloadAndRender();
+      go('trip');
+      showToast('Заправка добавлена');
+    } catch (err) {
+      console.error(err);
+      showToast('Не удалось сохранить. Подробности в консоли.');
+    }
+    return;
+  }
   const category = categories.find((c) => c.id === form.categoryId);
   const input = editingExpenseId !== null ? { ...form, id: editingExpenseId } : form;
   const result = validateTripExpense(input, category, trip);
@@ -300,7 +316,7 @@ async function handleExpenseDelete() {
 // ---------- Запуск ----------
 // beforeChange — автокопия перед изменением данных; afterChange — отметить изменение для напоминания о копии
 export async function initTrips({ beforeChange, afterChange, ...fuelHooks }) {
-  document.getElementById('trip-fuel-new').addEventListener('click', () => fuelHooks.addFuel?.(currentTrip()));
+  document.getElementById('ef-category').addEventListener('change', () => view.showFuelFields(hooks.lastMileage?.()));
   hooks = { beforeChange, afterChange };
   view.fillCurrencySelects();
   view.bindTripsView({

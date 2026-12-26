@@ -167,7 +167,7 @@ function showErrors(fields, errors) {
 }
 
 const TRIP_FIELDS = { 'tf-name': 'name', 'tf-date-from': 'date_from', 'tf-date-to': 'date_to', 'tf-currency': 'currency', 'tf-rate': 'rate' };
-const EXPENSE_FIELDS = { 'ef-date': 'date', 'ef-category': 'category', 'ef-amount': 'amount', 'ef-currency': 'currency', 'ef-rate': 'rate', 'ef-comment': 'comment' };
+const EXPENSE_FIELDS = { 'ef-date': 'date', 'ef-category': 'category', 'ef-mileage': 'mileage', 'ef-liters': 'liters', 'ef-amount': 'amount', 'ef-currency': 'currency', 'ef-rate': 'rate', 'ef-comment': 'comment' };
 
 export const showTripErrors = (errors) => showErrors(TRIP_FIELDS, errors);
 export const showExpenseErrors = (errors) => showErrors(EXPENSE_FIELDS, errors);
@@ -221,6 +221,14 @@ export function fillExpenseCategories(categories, selectedId) {
 }
 
 // values: { date, categoryId?, amount, currency, rate, comment }; mode: { isEdit, tripName }
+// Поля заправки видны, только когда выбрано «Топливо»
+export function showFuelFields(lastMileage) {
+  const isFuel = $('ef-category').value === 'fuel';
+  $('field-ef-mileage').hidden = !isFuel;
+  $('field-ef-liters').hidden = !isFuel;
+  $('ef-mileage-hint').textContent = lastMileage == null ? '' : `Последний пробег: ${lastMileage} км`;
+}
+
 export function fillExpenseForm(values, { isEdit, tripName }) {
   $('ef-banner').textContent = `${isEdit ? 'Изменение расхода' : 'Новый расход'} · ${tripName}`;
   $('ef-date').value = values.date;
@@ -228,6 +236,8 @@ export function fillExpenseForm(values, { isEdit, tripName }) {
   $('ef-amount').value = values.amount === '' ? '' : String(values.amount).replace('.', ',');
   $('ef-currency').value = values.currency;
   $('ef-rate').value = values.rate === '' || values.rate == null ? '' : rateText(values.rate);
+  $('ef-mileage').value = '';
+  $('ef-liters').value = '';
   $('ef-comment').value = values.comment ?? '';
   syncComment('ef-comment');
   $('ef-delete').hidden = !isEdit;
@@ -236,7 +246,9 @@ export function fillExpenseForm(values, { isEdit, tripName }) {
 
 export const readExpenseForm = () => ({
   date: $('ef-date').value,
-  categoryId: Number($('ef-category').value) || null,
+  categoryId: $('ef-category').value === 'fuel' ? 'fuel' : Number($('ef-category').value) || null,
+  mileage: $('ef-mileage').value,
+  liters: $('ef-liters').value,
   amount: $('ef-amount').value,
   currency: $('ef-currency').value,
   rate: $('ef-rate').value,

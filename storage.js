@@ -264,6 +264,12 @@ function writeMeta(key, value) {
   }
 }
 
+// Настройки сервиса: { interval, last }
+export function getServiceSettings() {
+  try { return JSON.parse(readMeta('finance_service')) ?? {}; } catch { return {}; }
+}
+export function setServiceSettings(value) { writeMeta('finance_service', JSON.stringify(value)); }
+
 const CHANGES_KEY = 'finance_changes_since_backup';
 const SNOOZE_KEY = 'finance_remind_snooze_until';
 const DAILY_KEY = 'finance_last_daily_snapshot';

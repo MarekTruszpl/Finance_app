@@ -1,3 +1,4 @@
+import { serviceFromBackup } from './service.js';
 // tests.js — проверки для logic.js.
 // Запуск: откройте tests.html через Live Server (результат на странице и в консоли).
 import {
@@ -231,6 +232,10 @@ check('общая аналитика: топливо поездки в «Пое�
 const splitRecs = [{ date: '2026-11-19', mileage: 268030 }, { date: '2026-12-02', mileage: 268456 }];
 check('пробег: декабрю достаются 2 дня из 13', getMileageDriven(splitRecs, '2026-12-01', '2026-12-31') === 66);
 check('пробег: ноябрю достаётся остальное, ничего не теряется', getMileageDriven(splitRecs, '2026-11-01', '2026-11-30') === 360);
+
+check('копия: настройки сервиса сохраняются и читаются обратно',
+  serviceFromBackup(JSON.parse(JSON.stringify(buildBackup([], [], new Date(), { service: { interval: 10000, last: 95000 } }))).service).last === 95000);
+check('копия: старая копия без настроек сервиса их не стирает', serviceFromBackup(undefined) === null);
 
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));

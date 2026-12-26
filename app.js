@@ -1,3 +1,4 @@
+import { formatDate } from './format.js';
 // app.js — точка входа: соединяет данные (storage), логику (logic) и экран (ui).
 import { DEFAULT_CATEGORIES, BASE_CURRENCY, SECTIONS } from './defaults.js';
 import {
@@ -31,6 +32,8 @@ import { renderCategoryDetail, onCategoryBack } from './category-detail-view.js'
 import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories, editTripExpense } from './trips-app.js';
 import { initDaily, refreshDaily, getDailyData, getDailyExpenseCount, getDailyCategories, editDailyExpense } from './daily-app.js';
 import * as ui from './ui.js';
+import { nextService, serviceFromBackup } from './service.js';
+import { getServiceSettings, setServiceSettings } from './storage.js';
 import { tripFuelExpenses, unlinkTrip } from './trip-fuel.js';
 
 const SECTION = 'car';
@@ -463,7 +466,7 @@ async function handleCategoryAction() {
 async function handleBackup() {
   // Данные берём из памяти, а не из базы: окно "Поделиться" на телефоне открывается только
   // сразу по касанию, а чтение базы занимает время.
-  const backup = buildBackup(allCategories, allRecords, new Date(), { ...getTripsData(), ...getDailyData() });
+  const backup = buildBackup(allCategories, allRecords, new Date(), { ...getTripsData(), ...getDailyData(), service: getServiceSettings() });
   try {
     const saved = await ui.saveBackupFile(`finance-backup-${today()}.json`, JSON.stringify(backup, null, 2));
     if (!saved) return; // окно "Поделиться" закрыли, ничего не выбрав
@@ -524,6 +527,11 @@ async function handleRestore(file) {
       categories: data.categories, records: data.records, trips: data.trips ?? [], tripExpenses: data.tripExpenses ?? [],
       dailyExpenses: data.dailyExpenses ?? [],
     });
+    const service = serviceFromBackup(data.service); // в старой копии их нет — текущие не трогаем
+    if (service) {
+      setServiceSettings(service);
+      showServiceSettings();
+    }
     resetChanges(); // данные теперь совпадают с файлом копии
     await refreshAfterReplace();
     ui.showToast('Данные восстановлены. Прежние сохранены в автокопиях.');
@@ -712,7 +720,42 @@ async function handleSnapshotRestore(snapshot) {
 
 // ---------- Статистика ----------
 
+function renderService() {
+  const info = nextService(getServiceSettings(), records, today());
+  const km = (v) => `${v.toLocaleString('ru-RU')} км`;
+  document.getElementById('service-info').textContent = !info
+    ? 'Следующий сервис: укажите интервал и пробег последнего сервиса в настройках.'
+    : info.left <= 0
+      ? `Пора на сервис: пробег ${km(info.next)} пройден, перепробег ${km(-info.left)}.`
+      : `Следующий сервис на ${km(info.next)}: осталось ${km(info.left)}${info.date ? `, примерно ${formatDate(info.date)}` : ''}.`;
+}
+
+function showServiceSettings() {
+  const saved = getServiceSettings();
+  for (const [key, id] of [['interval', 'service-interval'], ['last', 'service-last']]) {
+    const field = document.getElementById(id);
+    if (field) field.value = saved[key] ?? '';
+  }
+}
+
+function initServiceSettings() {
+  showServiceSettings();
+  for (const [key, id] of [['interval', 'service-interval'], ['last', 'service-last']]) {
+    const field = document.getElementById(id);
+    if (!field) continue;
+    field.addEventListener('change', () => {
+      const text = field.value.replace(/\s/g, '');
+      const value = text === '' ? null : Number(text);
+      if (value !== null && !(Number.isInteger(value) && value > 0)) return ui.showToast('Введите целое число километров');
+      setServiceSettings({ ...getServiceSettings(), [key]: value });
+      noteChange(); // настройки тоже входят в копию
+      refreshStats();
+    });
+  }
+}
+
 function refreshStats() {
+  renderService();
   showStatsScope(statsScope);
   if (statsScope !== 'car') {
     // Все расходы вместе или один раздел (поездки / расходы): автомобиль + ежедневные + поездки. Данные двух последних лежат в памяти их модулей
@@ -978,6 +1021,7 @@ function registerServiceWorker() {
 
     // Поездки: данные для копии берутся из trips-app.js, изменения попадают в напоминание о копии
     document.getElementById('trip-cancel').addEventListener('click', () => { setFormTrip(null); refreshForm(); });
+    initServiceSettings();
     await initTrips({
       beforeChange: ensureDailySnapshot,
       afterChange: noteChange,

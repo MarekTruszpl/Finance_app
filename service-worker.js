@@ -18,7 +18,7 @@ const APP_FILES = [
   './index.html',
   './theme-init.js',
   './style.css',
-  './app.js', './autogrow.js', './trip-fuel.js',
+  './app.js', './autogrow.js', './trip-fuel.js', './service.js',
   './ui.js',
   './logic.js',
   './storage.js',

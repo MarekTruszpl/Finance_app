@@ -267,6 +267,12 @@ export const focusExpenseAmount = () => $('ef-amount').focus();
 // ---------- Подключение событий ----------
 // h — обработчики из trips-app.js
 export function bindTripsView(h) {
+  // Заголовки разделов поездки сворачивают свой список
+  for (const title of document.querySelectorAll?.('h2.collapsible') ?? []) {
+    const toggle = () => title.setAttribute('aria-expanded', String(!title.classList.toggle('collapsed')));
+    title.addEventListener('click', toggle);
+    title.addEventListener('keydown', (e) => { if (e.key === 'Enter') toggle(); });
+  }
   $('trip-new').addEventListener('click', h.onNewTrip);
   $('trip-back').addEventListener('click', h.onBack);
   $('trip-edit').addEventListener('click', h.onEditTrip);

@@ -119,11 +119,19 @@ function renderSummary(model, { costUnit, onCostUnitChange }) {
       kind: 'expense',
       unitSwitch: true,
     },
+    {
+      label: 'Расход топлива, на 100 км',
+      tone: 'cost',
+      cur: cur.consumption,
+      prev: prev?.consumption,
+      fmt: (v) => `${v.toFixed(1).replace('.', ',')} л`,
+      kind: 'expense',
+    },
   ];
   const lastIsAlone = defs.length % 2 === 1;
   $('stats-summary').replaceChildren(
     ...defs.map((def, i) => tile(def, model, {
-      wide: lastIsAlone && i === defs.length - 1,
+      wide: i >= 4 || (lastIsAlone && i === defs.length - 1),
       costUnit,
       onCostUnitChange,
     })),

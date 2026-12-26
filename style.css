@@ -411,9 +411,7 @@ body::before {
   left: 0;
   right: 0;
   height: env(safe-area-inset-top, 0px);
-  background: var(--bar);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
+  background: var(--bg); /* непрозрачно: заголовки не просвечивают под часами */
   z-index: 5;
 }
 #category-form, #import-form, #snapshots-panel { scroll-margin-top: calc(72px + env(safe-area-inset-top, 0px)); }
@@ -833,3 +831,9 @@ body::before {
 .daily-hero { margin: 0 4px 4px; }
 .daily-total { font-size: 40px; font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
 .daily-sub { margin-top: 4px; font-size: 15px; color: var(--secondary); }
+
+/* Сворачиваемые разделы поездки */
+h2.collapsible { cursor: pointer; }
+h2.collapsible::after { content: " ▾"; color: var(--secondary); }
+h2.collapsible.collapsed::after { content: " ▸"; }
+#trips-screen-trip:not(.filtered) h2.collapsible.collapsed + ul { display: none; }

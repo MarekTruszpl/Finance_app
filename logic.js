@@ -263,7 +263,7 @@ export function getLastMileageForGroup(records, categories, { fuel }) {
 
 // ---------- Резервная копия (JSON) ----------
 
-export function buildBackup(categories, records, now = new Date(), { trips = [], tripExpenses = [], dailyExpenses = [] } = {}) {
+export function buildBackup(categories, records, now = new Date(), { trips = [], tripExpenses = [], dailyExpenses = [], service = {} } = {}) {
   return {
     app: 'finance-app',
     schemaVersion: SCHEMA_VERSION,
@@ -273,6 +273,7 @@ export function buildBackup(categories, records, now = new Date(), { trips = [],
     trips,
     tripExpenses,
     dailyExpenses,
+    service, // настройки сервиса: { interval, last }
   };
 }
 

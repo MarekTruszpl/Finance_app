@@ -213,6 +213,8 @@
             </div>
           </div>
 
+          <p class="edit-banner" id="service-info"></p>
+
           <h2>По категориям</h2>
           <ul id="stats-categories" class="group records"></ul>
 
@@ -278,10 +280,10 @@
           </div>
           <button type="button" id="expense-new" class="primary">Добавить расход</button>
           <div id="trip-categories-block">
-            <h2>По категориям</h2>
+            <h2 class="collapsible" role="button" tabindex="0" aria-expanded="true">По категориям</h2>
             <ul id="trip-categories" class="group records"></ul>
           </div>
-          <h2 id="trip-expenses-title">Расходы</h2>
+          <h2 id="trip-expenses-title" class="collapsible" role="button" tabindex="0" aria-expanded="true">Расходы</h2>
           <ul id="trip-expenses" class="group records"></ul>
           <button type="button" id="trip-edit" class="secondary">Изменить поездку</button>
         </div>
@@ -616,6 +618,17 @@
         <ul id="snapshots-list" class="group records"></ul>
         <p class="footer">Нажмите на копию, чтобы вернуть данные к тому состоянию. Приложение само делает копию в начале дня и перед опасными действиями (восстановление, импорт, удаление всех записей), хранятся последние 10. Они лежат в этом же браузере, поэтому от его очистки не защищают, для этого нужна резервная копия-файл.</p>
         <button type="button" id="snapshots-close" class="secondary">Закрыть</button>
+      </div>
+      <h2>Сервис автомобиля</h2>
+      <div class="group">
+        <div class="row">
+          <label for="service-interval">Интервал, км</label>
+          <input type="text" id="service-interval" inputmode="numeric" placeholder="0" autocomplete="off">
+        </div>
+        <div class="row">
+          <label for="service-last">Последний сервис, км</label>
+          <input type="text" id="service-last" inputmode="numeric" placeholder="0" autocomplete="off">
+        </div>
       </div>
     </main>
   </div>

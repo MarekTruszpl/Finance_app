@@ -146,6 +146,18 @@ export function getMileageDriven(records, from, to) {
   return Math.max(0, odometerAt(sorted, to) - odometerAt(sorted, before));
 }
 
+// Расход л/100 км: литры, залитые после начальной заправки, на пройденные между заправками километры.
+// Начальная — последняя заправка до периода (или первая в нём). Точность зависит от того, до полного ли бака заправляли.
+export function fuelConsumption(records, kindById, { from, to }) {
+  const fills = records.filter((r) => kindById[r.category_id] === 'fuel' && r.liters > 0).sort((a, b) => a.mileage - b.mileage);
+  const inside = fills.filter((r) => r.date >= from && r.date <= to);
+  const start = fills.filter((r) => r.date < from).pop() ?? inside[0];
+  const used = inside.filter((r) => r !== start);
+  if (used.length === 0) return null;
+  const km = used[used.length - 1].mileage - start.mileage;
+  return km > 0 ? (used.reduce((sum, r) => sum + r.liters, 0) / km) * 100 : null;
+}
+
 // Расходы и пробег за период: топливо, всё остальное, итого и стоимость 1000 км БЕЗ топлива
 // (расходы на сервис и прочее ÷ пробег × 1000).
 // kindById — { id категории: 'fuel' | 'regular' }
@@ -163,7 +175,7 @@ export function summarize(records, kindById, { from, to }) {
   other = round2(other);
   const total = round2(fuel + other);
   const mileage = getMileageDriven(records, from, to);
-  return { fuel, other, total, mileage, costPer1000: mileage > 0 ? (other / mileage) * 1000 : null, count };
+  return { fuel, other, total, mileage, costPer1000: mileage > 0 ? (other / mileage) * 1000 : null, consumption: fuelConsumption(records, kindById, { from, to }), count };
 }
 
 // Расходы нарастающим итогом по дням месяца: [день 1, день 1+2, ...] до lastDay включительно

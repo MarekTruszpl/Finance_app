@@ -121,22 +121,29 @@ export function groupRanges(grouping, from, to) {
 
 // ---------- Показатели ----------
 
-// Пробег за период = последний пробег в периоде минус последний пробег ДО начала периода.
-// Если записей до периода нет, отсчёт идёт от первой записи внутри периода.
-export function getMileageDriven(records, from, to) {
-  let before = -Infinity;
-  let inMin = Infinity;
-  let inMax = -Infinity;
-  for (const r of records) {
-    if (r.date < from) before = Math.max(before, r.mileage);
-    else if (r.date <= to) {
-      inMin = Math.min(inMin, r.mileage);
-      inMax = Math.max(inMax, r.mileage);
-    }
+// Показания одометра на конец дня. Между двумя записями пробег делится поровну по дням.
+// sorted — записи по возрастанию даты. До первой и после последней записи пробег не додумываем.
+function odometerAt(sorted, day) {
+  let prev = null;
+  let next = null;
+  for (const r of sorted) {
+    if (r.date <= day) prev = prev && prev.mileage > r.mileage ? prev : r;
+    else { next = r; break; }
   }
-  if (inMax === -Infinity) return 0;
-  const start = before === -Infinity ? inMin : before;
-  return Math.max(0, inMax - start);
+  if (!prev) return sorted[0].mileage;
+  if (!next) return prev.mileage;
+  const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+  // округляем на каждой границе: так сумма соседних месяцев сходится до километра
+  return Math.round(prev.mileage + (next.mileage - prev.mileage) * (days(prev.date, day) / days(prev.date, next.date)));
+}
+
+// Пробег за период = одометр на конец периода минус одометр накануне его начала
+export function getMileageDriven(records, from, to) {
+  if (records.length === 0) return 0;
+  const sorted = [...records].sort((a, b) => a.date.localeCompare(b.date) || a.mileage - b.mileage);
+  const eve = new Date(Date.parse(from) - 86400000);
+  const before = Number.isNaN(eve.getTime()) ? '' : eve.toISOString().slice(0, 10);
+  return Math.max(0, odometerAt(sorted, to) - odometerAt(sorted, before));
 }
 
 // Расходы и пробег за период: топливо, всё остальное, итого и стоимость 1000 км БЕЗ топлива

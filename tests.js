@@ -227,6 +227,11 @@ check('аналитика авто: топливо поездки не в ден
 const fuelItems = buildGeneralItems({ carRecords: fuelStatRecs, carCategories: fuelCats });
 check('общая аналитика: топливо поездки в «Поездках» и один раз', fuelItems.length === 2 && fuelItems.find((i) => i.source === 'trips').amount === 215 && fuelItems.reduce((a, i) => a + i.amount, 0) === 415);
 
+// Пробег на стыке месяцев делится по дням
+const splitRecs = [{ date: '2026-11-19', mileage: 268030 }, { date: '2026-12-02', mileage: 268456 }];
+check('пробег: декабрю достаются 2 дня из 13', getMileageDriven(splitRecs, '2026-12-01', '2026-12-31') === 66);
+check('пробег: ноябрю достаётся остальное, ничего не теряется', getMileageDriven(splitRecs, '2026-11-01', '2026-11-30') === 360);
+
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));
 check('csv-разбор: "" внутри кавычек', parseCsv('"он сказал ""да""",x')[0][0] === 'он сказал "да"');
@@ -335,13 +340,13 @@ const sRecs = [
   { id: 5, date: '2026-10-10', category_id: 2, mileage: 101500, amount: 180 },
 ];
 const sKind = { 1: 'fuel', 2: 'regular' };
-check('пробег за период: от последней записи до периода', getMileageDriven(sRecs, '2026-10-01', '2026-10-15') === 600);
-check('пробег за период: первая запись — точка отсчёта', getMileageDriven(sRecs, '2026-09-01', '2026-09-15') === 300);
+check('пробег за период: стык месяцев делится по дням (101500 − 101020)', getMileageDriven(sRecs, '2026-10-01', '2026-10-15') === 480);
+check('пробег за период: первая запись — точка отсчёта', getMileageDriven(sRecs, '2026-09-01', '2026-09-15') === 413);
 check('пробег за весь период', getMileageDriven(sRecs, '2000-01-01', '2026-12-31') === 1500);
 check('пробег за пустой период = 0', getMileageDriven(sRecs, '2026-11-01', '2026-11-30') === 0);
 const sOct = summarize(sRecs, sKind, { from: '2026-10-01', to: '2026-10-15' });
 check('итоги месяца: топливо, остальное, всего', sOct.fuel === 320 && sOct.other === 180 && sOct.total === 500 && sOct.count === 2);
-check('итоги месяца: стоимость 1000 км без топлива (180 zł на 600 км = 300)', Math.abs(sOct.costPer1000 - 300) < 1e-9);
+check('итоги месяца: стоимость 1000 км без топлива (180 zł на 480 км = 375)', Math.abs(sOct.costPer1000 - 375) < 1e-9);
 check('итоги: без пробега стоимость 1000 км не считается', summarize([], sKind, { from: '2026-10-01', to: '2026-10-31' }).costPer1000 === null);
 check('итоги: сумма берётся в злотых (amount_base)', summarize([{ id: 9, date: '2026-10-01', category_id: 2, mileage: 1, amount: 100, amount_base: 390 }], sKind, { from: '2026-10-01', to: '2026-10-31' }).other === 390);
 const cum = cumulativeByDay(sRecs, 2026, 10, 15);
@@ -352,11 +357,11 @@ const statCats = byCategory(sRecs, sCats, { from: '2026-10-01', to: '2026-10-15'
 check('по категориям: сортировка и доли', statCats.length === 2 && statCats[0].name === 'Топливо' && Math.round(statCats[0].share) === 64 && Math.round(statCats[1].share) === 36);
 
 const mMonth = buildStatsModel({ kind: 'month', records: sRecs, categories: sCats, today: '2026-10-15' });
-check('модель "месяц": текущий и прошлый', mMonth.current.total === 500 && mMonth.previous.total === 800 && mMonth.previous.mileage === 300);
+check('модель "месяц": текущий и прошлый', mMonth.current.total === 500 && mMonth.previous.total === 800 && mMonth.previous.mileage === 413);
 check('модель "месяц": график нарастающим итогом', mMonth.chart.type === 'cumulative' && mMonth.chart.current.length === 15 && mMonth.chart.previous.length === 30);
 check('модель "месяц": подписи периода', mMonth.rangeText === '1–15 октября 2026' && mMonth.compareText === 'Сравнение: 1–15 сентября 2026');
 const mYear = buildStatsModel({ kind: 'year', records: sRecs, categories: sCats, today: '2026-10-15' });
-check('модель "год": 10 месяцев, сентябрь и октябрь', mYear.groups.length === 10 && mYear.groups[8].total === 1050 && mYear.groups[8].mileage === 900 && mYear.groups[9].total === 500 && mYear.groups[9].mileage === 600);
+check('модель "год": 10 месяцев, сентябрь и октябрь', mYear.groups.length === 10 && mYear.groups[8].total === 1050 && mYear.groups[8].mileage === 1020 && mYear.groups[9].total === 500 && mYear.groups[9].mileage === 480);
 check('модель "год": пробег за год', mYear.current.mileage === 1500 && mYear.chart.type === 'bars');
 const mLast = buildStatsModel({ kind: 'lastYear', records: sRecs, categories: sCats, today: '2026-10-15' });
 check('модель "прошлый год": 12 месяцев, данных нет', mLast.groups.length === 12 && mLast.isEmpty === true);
@@ -375,7 +380,7 @@ check('выбор месяца: мусор вместо месяца игнор�
 check('shiftMonth: назад через границу года', shiftMonth('2026-01', -1) === '2025-12');
 check('shiftMonth: вперёд через границу года', shiftMonth('2026-12', 1) === '2027-01');
 const mSep = buildStatsModel({ kind: 'month', month: '2026-09', records: sRecs, categories: sCats, today: '2026-10-15' });
-check('сентябрь: итоги и пробег', mSep.current.total === 1050 && mSep.current.mileage === 900 && mSep.previous.count === 0);
+check('сентябрь: итоги и пробег', mSep.current.total === 1050 && mSep.current.mileage === 1020 && mSep.previous.count === 0);
 check('сентябрь: график на весь месяц и август', mSep.chart.current.length === 30 && mSep.chart.previous.length === 31);
 check('сентябрь: стрелки — назад нельзя (первая запись), вперёд можно', mSep.monthNav.canPrev === false && mSep.monthNav.canNext === true && mSep.monthNav.nextMonth === '2026-10');
 check('октябрь: стрелки — назад можно, вперёд нельзя', mMonth.monthNav.canPrev === true && mMonth.monthNav.canNext === false && mMonth.monthNav.prevMonth === '2026-09');

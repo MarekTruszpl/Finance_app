@@ -4,6 +4,7 @@
 import {
   getPeriod, groupRanges, cumulativeByDay, rangeText, monthNavigation, amountOf,
 } from './stats.js';
+import { carMoneyRecords, tripFuelExpenses } from './trip-fuel.js';
 import { num, moneyAuto } from './format.js';
 import { BASE_CURRENCY } from './defaults.js';
 
@@ -33,16 +34,19 @@ export function buildGeneralItems({
   const tripCat = nameIn(tripCategories);
   const join = (...parts) => parts.filter(Boolean).join(' · ');
   const base = (source, id) => ({ source, key: `${source}:${id}`, categoryId: id });
+  // Заправки из поездок переходят из «Автомобиля» в «Поездки», поэтому считаются один раз
+  const allTripExpenses = [...tripExpenses, ...tripFuelExpenses(carRecords).map((e) => ({ ...e, category_id: 'fuel' }))];
+  const tripName = (id) => (id === 'fuel' ? 'Топливо' : tripCat(id));
   return [
-    ...carRecords.map((r) => ({
+    ...carMoneyRecords(carRecords).map((r) => ({
       id: r.id, date: r.date, amount: amountOf(r), ...base('car', r.category_id), categoryName: car(r.category_id),
       note: join(r.comment, r.mileage ? `${num(r.mileage)} км` : '', r.liters ? `${num(r.liters, 2)} л` : ''),
     })),
     ...dailyExpenses.map((e) => ({
       id: e.id, date: e.date, amount: e.amount, ...base('daily', e.category_id), categoryName: daily(e.category_id), note: e.comment ?? '',
     })),
-    ...tripExpenses.map((e) => ({
-      id: e.id, date: e.date, amount: e.amount_base, ...base('trips', e.category_id), categoryName: tripCat(e.category_id),
+    ...allTripExpenses.map((e) => ({
+      id: e.id, date: e.date, amount: e.amount_base, ...base('trips', e.category_id), categoryName: tripName(e.category_id),
       note: join(trips.find((t) => t.id === e.trip_id)?.name, e.comment, e.currency && e.currency !== BASE_CURRENCY ? moneyAuto(e.amount, e.currency) : ''),
     })),
   ];

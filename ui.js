@@ -134,10 +134,22 @@ export function showTab(name) {
 // Экран переключается, как только палец прошёл достаточно по горизонтали, не дожидаясь, пока его отпустят.
 // Не срабатывает, если палец начал движение на поле, где вы сейчас печатаете (там жест двигает курсор),
 // у края экрана или двумя пальцами. Остальные поля свайп не блокируют: они растянуты на всю строку формы.
+// Кнопки «Назад» вложенных экранов, от самого глубокого: свайп вправо нажимает первую видимую
+const BACK_BUTTONS = ['settings-back', 'category-back', 'trip-filter-reset', 'trip-back'];
+const visibleBack = () => BACK_BUTTONS.map((id) => $(id)).find((el) => el?.getClientRects?.().length > 0);
+
 export function initTabSwipe() {
   let gesture = null; // { x, y, time, axis: null | 'x', done } пока палец на экране
 
+  const startOf = (g, dx) => (g.back && dx > 0 ? Math.max(g.x, 20) : g.x);
+
   const switchTo = (direction) => {
+    if (direction === 'prev' && gesture.back) {
+      gesture.done = true;
+      gesture.back.click();
+      return;
+    }
+    if ($('screen-main').hidden) return; // в настройках и категории вкладки не переключаются
     const target = direction && neighborTab(Object.keys(TABS), currentTab, direction);
     if (target) {
       gesture.done = true; // одно касание — одно переключение
@@ -149,8 +161,9 @@ export function initTabSwipe() {
     const touch = event.touches[0];
     const active = document.activeElement;
     const onActiveField = Boolean(active?.matches?.('input, textarea')) && active.contains(event.target);
-    const blocked = $('screen-main').hidden || event.touches.length > 1 || onActiveField || event.target.closest?.('[data-no-swipe]');
-    gesture = blocked ? null : { x: touch.clientX, y: touch.clientY, time: Date.now(), axis: null, done: false };
+    const back = visibleBack();
+    const blocked = ($('screen-main').hidden && !back) || event.touches.length > 1 || onActiveField || event.target.closest?.('[data-no-swipe]');
+    gesture = blocked ? null : { x: touch.clientX, y: touch.clientY, time: Date.now(), axis: null, done: false, back };
   }, { passive: true });
 
   document.addEventListener('touchmove', (event) => {
@@ -164,7 +177,7 @@ export function initTabSwipe() {
       return;
     }
     if (gesture.axis === 'x') {
-      switchTo(swipeDirection({ dx, ms: Date.now() - gesture.time, startX: gesture.x, screenWidth: window.innerWidth }));
+      switchTo(swipeDirection({ dx, ms: Date.now() - gesture.time, startX: startOf(gesture, dx), screenWidth: window.innerWidth }));
     }
   }, { passive: true });
 
@@ -174,7 +187,7 @@ export function initTabSwipe() {
       switchTo(swipeDirection({
         dx: touch.clientX - gesture.x,
         ms: Date.now() - gesture.time,
-        startX: gesture.x,
+        startX: startOf(gesture, touch.clientX - gesture.x),
         screenWidth: window.innerWidth,
         released: true, // палец отпущен: засчитываем и быстрый короткий щелчок
       }));
@@ -244,6 +257,18 @@ export function fillCurrencies() {
 
 // Выбор валюты показываем только в разделах с мультивалютностью
 // Если выбора нет, после суммы просто показываем символ базовой валюты (zł)
+export function setFormTrip(trip) {
+  $('trip-banner').hidden = !trip;
+  $('trip-banner-text').textContent = trip ? `Заправка в поездке «${trip.name}»` : '';
+  $('category').disabled = Boolean(trip); // заправка поездки всегда «Топливо»
+  $('currency').value = trip?.currency ?? BASE_CURRENCY;
+  if (!trip) { setRate(null); showRateField(null); }
+}
+
+export function selectCategory(id) {
+  $('category').value = String(id);
+}
+
 export function setCurrencyEnabled(enabled) {
   $('currency').hidden = !enabled;
   const unit = $('amount-unit');

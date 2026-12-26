@@ -29,6 +29,8 @@ let returnHook = null;     // что сделать после изменени�
 
 const currentTrip = () => trips.find((t) => t.id === currentTripId) ?? null;
 const ownExpenses = (tripId) => tripExpenses.filter((e) => e.trip_id === tripId);
+// Расходы поездки вместе с заправками из раздела «Автомобиль»
+const withFuel = () => [...tripExpenses, ...(hooks.getFuel?.() ?? []).map((e) => ({ ...e, category_id: 'fuel' }))];
 const categoryName = (id) => categories.find((c) => c.id === id)?.name ?? 'Без категории';
 
 // ---------- Данные для резервной копии и напоминаний ----------
@@ -41,12 +43,13 @@ export const getTripCategories = () => categories; // для общей стат
 function render() {
   const trip = currentTrip();
   if (!trip && screen !== 'list' && !(screen === 'tripForm' && editingTripId === null)) screen = 'list'; // поездку удалили (например, восстановили копию)
-  view.renderTripList(buildTripList(trips, tripExpenses), { onOpen: openTrip });
+  view.renderTripList(buildTripList(trips, withFuel()), { onOpen: openTrip });
   if (trip) {
-    const own = ownExpenses(trip.id);
+    const own = withFuel().filter((e) => e.trip_id === trip.id);
+    const names = [...categories, { id: 'fuel', name: 'Топливо' }];
     view.renderTrip(
-      { trip, summary: summarizeTrip(trip, own, categories), expenses: sortExpenses(own), categoryName },
-      { onSelectExpense: (e) => openExpenseForEdit(e) },
+      { trip, summary: summarizeTrip(trip, own, names), expenses: sortExpenses(own), categoryName: (id) => (id === 'fuel' ? 'Топливо' : categoryName(id)) },
+      { onSelectExpense: (e) => (e.car_record_id ? hooks.editFuel(e.car_record_id) : openExpenseForEdit(e)) },
     );
   }
   view.showScreen(screen, { scrollTop: false });
@@ -74,6 +77,7 @@ async function reloadAndRender() {
 
 function openTrip(id) {
   currentTripId = id;
+  view.resetExpenseFilter();
   go('trip');
 }
 
@@ -154,6 +158,7 @@ async function handleTripDelete() {
   if (!confirmAction(question)) return;
   try {
     await saveSnapshot('Перед удалением поездки', 'safety'); // удаляется много данных сразу: страхуемся автокопией
+    await hooks.unlinkFuel?.(trip.id); // заправки остаются в машине
     await deleteTrip(trip.id);
     hooks.afterChange();
     editingTripId = null;
@@ -294,7 +299,8 @@ async function handleExpenseDelete() {
 
 // ---------- Запуск ----------
 // beforeChange — автокопия перед изменением данных; afterChange — отметить изменение для напоминания о копии
-export async function initTrips({ beforeChange, afterChange }) {
+export async function initTrips({ beforeChange, afterChange, ...fuelHooks }) {
+  document.getElementById('trip-fuel-new').addEventListener('click', () => fuelHooks.addFuel?.(currentTrip()));
   hooks = { beforeChange, afterChange };
   view.fillCurrencySelects();
   view.bindTripsView({
@@ -313,4 +319,6 @@ export async function initTrips({ beforeChange, afterChange }) {
     onExpenseInput: () => refreshExpenseRate(),
   });
   await refreshTrips();
+  Object.assign(hooks, fuelHooks);
+  render();
 }

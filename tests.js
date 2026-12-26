@@ -14,6 +14,7 @@ import {
   cumulativeByDay, byCategory, buildStatsModel, shiftMonth, getHistoryOptions, buildHistory, categoryRecords,
 } from './stats.js';
 import { lockAxis, swipeDirection, neighborTab } from './swipe.js';
+import { carMoneyRecords, tripFuelExpenses, unlinkTrip } from './trip-fuel.js';
 import { parseReceipt } from './receipt.js';
 import {
   validateTrip, validateTripExpense, defaultRateFor, defaultExpenseDate, tripDays, summarizeTrip,
@@ -209,6 +210,22 @@ const fullCsv = buildCsv(bRecs, bCats, {
 check('csv: поездки и расходы тоже выгружаются', fullCsv.includes('Путешествия;2026-04-01;Без категории;;10;EUR;4,3;43;;Рим;кофе') && fullCsv.includes('Расходы;2026-04-02;Без категории;;5,5;PLN;1;5,5;;;хлеб'));
 const reimport = prepareImport(fullCsv, { section: 'car', categories: [{ id: 2, section: 'car', name: 'Ремонт', kind: 'regular' }], defaultCategoryId: 2 });
 check('csv: повторный импорт берёт только автомобиль', reimport.total === bRecs.length);
+
+// Топливо в поездках
+const fuelRecs = [
+  { id: 1, date: '2026-05-01', mileage: 1000, amount: 200 },
+  { id: 2, date: '2026-05-02', mileage: 1500, amount: 50, currency: 'EUR', rate: 4.3, amount_base: 215, trip_id: 7 },
+];
+check('топливо поездки: не входит в деньги машины', carMoneyRecords(fuelRecs).length === 1);
+check('топливо поездки: входит в расходы поездки в zł', tripFuelExpenses(fuelRecs, 7)[0].amount_base === 215 && tripFuelExpenses(fuelRecs, 8).length === 0);
+check('топливо поездки: после удаления поездки пробег остаётся', unlinkTrip(fuelRecs, 7)[1].mileage === 1500 && carMoneyRecords(unlinkTrip(fuelRecs, 7)).length === 2);
+
+const fuelCats = [{ id: 1, section: 'car', name: 'Топливо', kind: 'fuel' }];
+const fuelStatRecs = fuelRecs.map((r) => ({ ...r, category_id: 1, liters: 40 }));
+const fuelCarModel = buildStatsModel({ kind: 'month', records: fuelStatRecs, categories: fuelCats, today: '2026-05-10' });
+check('аналитика авто: топливо поездки не в деньгах, пробег учтён', fuelCarModel.current.total === 200 && fuelCarModel.current.mileage === 500);
+const fuelItems = buildGeneralItems({ carRecords: fuelStatRecs, carCategories: fuelCats });
+check('общая аналитика: топливо поездки в «Поездках» и один раз', fuelItems.length === 2 && fuelItems.find((i) => i.source === 'trips').amount === 215 && fuelItems.reduce((a, i) => a + i.amount, 0) === 415);
 
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));

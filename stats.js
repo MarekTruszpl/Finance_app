@@ -1,6 +1,7 @@
 // stats.js — подсчёты для вкладки "Статистика".
 // Только данные на входе и результат на выходе: без экрана и без базы, поэтому всё проверяется тестами.
 import { num } from './format.js';
+import { isTripFuel, carMoneyRecords } from './trip-fuel.js';
 
 const MONTHS = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
@@ -146,7 +147,7 @@ export function summarize(records, kindById, { from, to }) {
   let other = 0;
   let count = 0;
   for (const r of records) {
-    if (r.date < from || r.date > to) continue;
+    if (r.date < from || r.date > to || isTripFuel(r)) continue; // топливо поездки — расход поездки (пробег считается ниже по всем записям)
     count++;
     if (kindById[r.category_id] === 'fuel') fuel += amountOf(r);
     else other += amountOf(r);
@@ -196,7 +197,7 @@ export function byCategory(records, categories, { from, to }) {
 // note — всё, что видно в журнале кроме суммы: комментарий, пробег, литры.
 export function categoryRecords(records, categoryId, { from, to }) {
   return records
-    .filter((r) => r.category_id === categoryId && r.date >= from && r.date <= to)
+    .filter((r) => r.category_id === categoryId && !isTripFuel(r) && r.date >= from && r.date <= to)
     .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
     .map((r) => ({
       source: 'car',
@@ -229,8 +230,8 @@ export function buildStatsModel({ kind, records, categories, today, month = null
       type: 'cumulative',
       currentLabel: period.title,
       previousLabel: period.compare.title,
-      current: cumulativeByDay(records, y, m, d),
-      previous: cumulativeByDay(records, py, pm, daysInMonth(py, pm)),
+      current: cumulativeByDay(carMoneyRecords(records), y, m, d),
+      previous: cumulativeByDay(carMoneyRecords(records), py, pm, daysInMonth(py, pm)),
     };
   } else {
     groups = groupRanges(period.grouping, period.from, period.to).map((g) => ({
@@ -264,7 +265,7 @@ export function buildStatsModel({ kind, records, categories, today, month = null
     previous,
     chart,
     groups,
-    categories: byCategory(records, categories, period),
+    categories: byCategory(carMoneyRecords(records), categories, period),
     isEmpty: current.count === 0 && (!previous || previous.count === 0),
     // Стрелки выбора месяца (только для периода "месяц")
     monthNav: kind === 'month' ? monthNavigation(period.from.slice(0, 7), firstDate.slice(0, 7), today.slice(0, 7), period.title) : null,

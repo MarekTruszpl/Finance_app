@@ -84,7 +84,12 @@ export function renderTripList(items, { onOpen }) {
 
 // ---------- Экран поездки ----------
 // model: { trip, summary (summarizeTrip), expenses (отсортированные), categoryName(id) }
-export function renderTrip(model, { onSelectExpense }) {
+let filter = null; // { tripId, categoryId }: показываем расходы только этой категории
+
+export function resetExpenseFilter() { filter = null; }
+
+export function renderTrip(model, handlers) {
+  const { onSelectExpense } = handlers;
   const { trip, summary, expenses, categoryName } = model;
   $('trip-title').textContent = trip.name;
   $('trip-dates').textContent = `${formatTripDates(trip.date_from, trip.date_to)} · ${summary.days} ${plural(summary.days, ['день', 'дня', 'дней'])}`;
@@ -108,14 +113,33 @@ export function renderTrip(model, { onSelectExpense }) {
     const right = node('div', 'right');
     right.append(node('div', 'title', moneyAuto(c.total)), node('div', 'sub', `${Math.round(c.share * 100)}%`));
     li.append(left, right);
+    // Нажатие оставляет в списке расходы этой категории, повторное — возвращает все
+    pressable(li, () => {
+      filter = { tripId: trip.id, categoryId: c.categoryId, scrollY: window.scrollY };
+      renderTrip(model, handlers);
+      window.scrollTo(0, 0);
+    });
     cats.append(li);
   }
 
   // Расходы: нажатие открывает расход на изменение
   const list = $('trip-expenses');
   list.replaceChildren();
+  // Фильтр действует только в своей поездке и пока в категории есть расходы
+  const active = filter?.tripId === trip.id && summary.byCategory.find((c) => c.categoryId === filter.categoryId);
+  if (!active) filter = null;
+  const shown = active ? expenses.filter((e) => e.category_id === active.categoryId) : expenses;
+  $('trip-expenses-title').textContent = active ? `Расходы: ${active.name}` : 'Расходы';
+  $('trip-filter-reset').hidden = !active;
+  $('trips-screen-trip').classList?.toggle('filtered', Boolean(active)); // остаются только «Назад», заголовок и список
+  $('trip-filter-reset').onclick = () => {
+    const y = filter?.scrollY ?? 0;
+    filter = null;
+    renderTrip(model, handlers);
+    window.scrollTo(0, y); // туда же, где нажали на категорию
+  };
   if (expenses.length === 0) list.append(node('li', 'empty', 'Нажмите «Добавить расход».'));
-  for (const e of expenses) {
+  for (const e of shown) {
     const li = node('li');
     const body = node('div', 'hist-body');
     const top = node('div', 'hist-top');

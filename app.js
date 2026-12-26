@@ -31,8 +31,10 @@ import { renderCategoryDetail, onCategoryBack } from './category-detail-view.js'
 import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories, editTripExpense } from './trips-app.js';
 import { initDaily, refreshDaily, getDailyData, getDailyExpenseCount, getDailyCategories, editDailyExpense } from './daily-app.js';
 import * as ui from './ui.js';
+import { tripFuelExpenses, unlinkTrip } from './trip-fuel.js';
 
 const SECTION = 'car';
+let formTrip = null; // поездка, к которой относится заправка в форме; null — обычная запись
 const MULTI_CURRENCY = SECTIONS[SECTION].multiCurrency; // для автомобиля false: только злотые
 
 let records = [];    // записи текущего раздела
@@ -74,7 +76,7 @@ function refreshCategorySelect() {
 // Строка курса: видна только в мультивалютных разделах и для валюты, отличной от базовой
 function refreshRateField() {
   const form = ui.readForm();
-  if (!MULTI_CURRENCY || form.currency === BASE_CURRENCY) {
+  if (!multiCurrency() || form.currency === BASE_CURRENCY) {
     ui.showRateField(null);
     return;
   }
@@ -151,6 +153,34 @@ async function reload() {
   refreshDataStatus();
 }
 
+// ---------- Заправка в поездке ----------
+
+function multiCurrency() { return MULTI_CURRENCY || formTrip !== null; }
+
+function setFormTrip(trip) {
+  formTrip = trip;
+  ui.setFormTrip(trip);
+  ui.setCurrencyEnabled(multiCurrency());
+}
+
+function startTripFuel(trip) {
+  const fuel = getVisibleCategories(categories).find((c) => c.kind === 'fuel');
+  if (!fuel) return ui.showToast('Нет категории топлива. Добавьте её в настройках.');
+  if (editingId !== null || !ui.isFormUntouched()) return ui.showToast('Сначала закончите ввод в разделе «Автомобиль»');
+  ui.showScreen('main');
+  ui.showTab('entry');
+  setFormTrip(trip);
+  ui.selectCategory(fuel.id);
+  refreshForm();
+}
+
+async function unlinkTripFuel(tripId) {
+  const linked = allRecords.filter((r) => r.trip_id === tripId);
+  for (const record of unlinkTrip(linked, tripId)) await saveRecord(record);
+  allRecords = await getAllRecords();
+  records = await getRecords(SECTION);
+}
+
 // ---------- Режим редактирования записи ----------
 
 function handleSelect(record) {
@@ -158,6 +188,7 @@ function handleSelect(record) {
   showReceiptStatus('');
   editingId = record.id;
   refreshCategorySelect(); // чтобы скрытая категория этой записи была в списке
+  setFormTrip(getTripsData().trips.find((t) => t.id === record.trip_id) ?? null);
   ui.fillForm(record);
   ui.setEditMode(record);
   refreshForm();
@@ -169,6 +200,7 @@ function exitEditMode({ goBack = false } = {}) {
   const toCategory = goBack && editReturnTab === 'category';
   editingId = null;
   ui.setEditMode(null);
+  setFormTrip(null);
   ui.resetAfterSave(); // очистить поля
   ui.setDate(today());
   refreshCategorySelect();
@@ -188,7 +220,8 @@ async function handleSave() {
   const input = {
     ...form,
     section: SECTION,
-    currency: MULTI_CURRENCY ? form.currency : BASE_CURRENCY,
+    currency: multiCurrency() ? form.currency : BASE_CURRENCY,
+    trip_id: formTrip?.id,
   };
   if (isEdit) input.id = editingId; // запись с id перезапишет существующую
 
@@ -214,7 +247,7 @@ async function handleSave() {
     noteChange();
     showReceiptStatus(''); // заметка о распознанном чеке больше не нужна
     const toCategory = isEdit ? exitEditMode({ goBack: true }) : false;
-    if (!isEdit) ui.resetAfterSave();
+    if (!isEdit) { setFormTrip(null); ui.resetAfterSave(); }
     await reload();
     if (toCategory) reopenCategoryDetail();
     if (isEdit) ui.showToast('Изменения сохранены');
@@ -726,8 +759,9 @@ function showCategoryDetail(c) {
 // После сохранения, удаления или отмены возвращаемся в этот же список (уже с новыми данными).
 function editFromCategory(entry) {
   ui.showScreen('main');
-  if (entry.source === 'car') {
-    const record = records.find((r) => r.id === entry.id);
+  const fuelId = String(entry.id).startsWith('car-') ? Number(String(entry.id).slice(4)) : null; // заправка из поездки
+  if (entry.source === 'car' || fuelId !== null) {
+    const record = records.find((r) => r.id === (fuelId ?? entry.id));
     if (!record) { reopenCategoryDetail(); return; }
     cancelRecognition();
     editReturnTab = 'category';
@@ -940,7 +974,22 @@ function registerServiceWorker() {
     onReceiptShowText(() => toggleReceiptDebug(lastReceiptText));
 
     // Поездки: данные для копии берутся из trips-app.js, изменения попадают в напоминание о копии
-    await initTrips({ beforeChange: ensureDailySnapshot, afterChange: noteChange });
+    document.getElementById('trip-cancel').addEventListener('click', () => { setFormTrip(null); refreshForm(); });
+    await initTrips({
+      beforeChange: ensureDailySnapshot,
+      afterChange: noteChange,
+      getFuel: () => tripFuelExpenses(allRecords),
+      addFuel: startTripFuel,
+      editFuel: (id) => {
+        const record = records.find((r) => r.id === id);
+        if (!record) return;
+        if (editingId === null && !ui.isFormUntouched()) return ui.showToast('Сначала закончите ввод в разделе «Автомобиль»');
+        ui.showScreen('main');
+        handleHistoryEdit(record);
+        editReturnTab = 'entry';
+      },
+      unlinkFuel: unlinkTripFuel,
+    });
     await initDaily({ beforeChange: ensureDailySnapshot, afterChange: noteChange }); // то же для раздела «Расходы»
 
     // Напоминание о копии

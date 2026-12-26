@@ -339,6 +339,8 @@ button.destructive { color: var(--red); }
 .nav-back:active { opacity: 0.5; }
 .nav-back:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
 h2.first { margin-top: 12px; }
+#trip-expenses-title { scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 8px); }
+#trips-screen-trip.filtered > :not(#trip-filter-reset, #trip-expenses-title, #trip-expenses) { display: none; }
 #category-form { scroll-margin-top: 72px; }
 .row select:disabled { opacity: 0.5; }
 .records li { align-items: center; }

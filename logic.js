@@ -129,6 +129,7 @@ export function validateRecord(input, category, sectionRecords = []) {
     liters: isFuel ? round2(liters) : null,
     comment,
   };
+  if (input.trip_id != null) record.trip_id = input.trip_id; // заправка из поездки
   if (input.id !== undefined) record.id = input.id; // режим редактирования
   return { ok: true, errors: {}, record };
 }
@@ -433,7 +434,7 @@ export function buildCsv(records, categories, { trips = [], tripExpenses = [], d
     csvNumber(r.rate ?? 1),
     csvNumber(r.amount_base ?? r.amount),
     csvNumber(r.liters),
-    csvCell(r.trip, true),
+    csvCell(r.trip ?? tripById[r.trip_id], true),
     csvCell(r.comment, true),
   ].join(';'));
 

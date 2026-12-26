@@ -75,6 +75,7 @@
         <form id="entry-form" novalidate>
 
           <p class="edit-banner" id="edit-banner" hidden></p>
+          <p class="edit-banner" id="trip-banner" hidden><span id="trip-banner-text"></span> <button type="button" id="trip-cancel">Убрать</button></p>
 
           <div class="group">
             <div class="row">
@@ -268,6 +269,7 @@
             <svg viewBox="0 0 10 18" width="10" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 1.5 1.5 9l7 7.5"/></svg>
             Поездки
           </button>
+          <button type="button" id="trip-filter-reset" class="nav-back" hidden>‹ Назад к поездке</button>
           <div class="trip-hero">
             <div class="trip-name" id="trip-title"></div>
             <div class="trip-dates" id="trip-dates"></div>
@@ -275,11 +277,12 @@
             <div class="trip-sub" id="trip-sub"></div>
           </div>
           <button type="button" id="expense-new" class="primary">Добавить расход</button>
+          <button type="button" id="trip-fuel-new" class="primary">Топливо (моя машина)</button>
           <div id="trip-categories-block">
             <h2>По категориям</h2>
             <ul id="trip-categories" class="group records"></ul>
           </div>
-          <h2>Расходы</h2>
+          <h2 id="trip-expenses-title">Расходы</h2>
           <ul id="trip-expenses" class="group records"></ul>
           <button type="button" id="trip-edit" class="secondary">Изменить поездку</button>
         </div>

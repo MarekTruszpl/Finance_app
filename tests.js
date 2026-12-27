@@ -1,4 +1,4 @@
-import { serviceFromBackup } from './service.js';
+import { serviceFromBackup, deadlines, buildCalendar } from './service.js';
 // tests.js — проверки для logic.js.
 // Запуск: откройте tests.html через Live Server (результат на странице и в консоли).
 import {
@@ -240,6 +240,14 @@ check('копия: старая копия без настроек сервис�
 check('стоимость 1000 км со всеми расходами: включает топливо поездки', fuelCarModel.current.costAllPer1000 === ((200 + 215) / 500) * 1000);
 
 check('плитка топлива: сумма из поездки считается отдельно', fuelCarModel.current.tripFuel === 215 && fuelCarModel.current.total === 200);
+
+const due = deadlines({ insurance: '2026-05-31', inspection: '2026-04-30' }, '2026-05-01');
+check('сроки: предупреждение за 30 дней и истёкший срок', due[0].soon && due[0].days === 30 && due[1].expired);
+check('сроки: сохраняются в копии', serviceFromBackup({ insurance: '2027-01-15' }).insurance === '2027-01-15');
+
+const ics = buildCalendar({ insurance: '2027-01-10' }, '2026-12-27');
+check('календарь: событие на дату страховки с двумя напоминаниями', ics.includes('DTSTART;VALUE=DATE:20270110') && ics.includes('TRIGGER:-P30D') && ics.includes('TRIGGER:-P7D'));
+check('календарь: без дат файл не создаётся', buildCalendar({}, '2026-12-27') === null);
 
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));

@@ -839,3 +839,8 @@ h2.collapsible.collapsed::after { content: " ▸"; }
 #trips-screen-trip:not(.filtered) h2.collapsible.collapsed + ul { display: none; }
 .tile-extra { font-size: 15px; font-weight: 600; color: #c96a00; }
 @media (prefers-color-scheme: dark) { .tile-extra { color: #ff9f0a; } }
+.car-dates span { display: block; }
+.car-dates .date-ok { color: var(--secondary); }
+.car-dates .date-soon { color: #c96a00; }
+.car-dates .date-expired { color: #ff3b30; }
+@media (prefers-color-scheme: dark) { .car-dates .date-soon { color: #ff9f0a; } }

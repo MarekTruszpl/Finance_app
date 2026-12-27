@@ -32,7 +32,7 @@ import { renderCategoryDetail, onCategoryBack } from './category-detail-view.js'
 import { initTrips, refreshTrips, getTripsData, getTripExpenseCount, getTripCategories, editTripExpense } from './trips-app.js';
 import { initDaily, refreshDaily, getDailyData, getDailyExpenseCount, getDailyCategories, editDailyExpense } from './daily-app.js';
 import * as ui from './ui.js';
-import { nextService, serviceFromBackup } from './service.js';
+import { nextService, serviceFromBackup, deadlines, buildCalendar } from './service.js';
 import { getServiceSettings, setServiceSettings } from './storage.js';
 import { tripFuelExpenses, unlinkTrip } from './trip-fuel.js';
 
@@ -730,7 +730,43 @@ function renderService() {
       : `Следующий сервис на ${km(info.next)}: осталось ${km(info.left)}${info.date ? `, примерно ${formatDate(info.date)}` : ''}.`;
 }
 
+// Сроки страховки и ТО на экране «Автомобиль»
+function renderCarDates() {
+  const box = document.getElementById('car-dates');
+  if (!box) return;
+  const items = deadlines(getServiceSettings(), today());
+  box.hidden = items.length === 0;
+  box.replaceChildren(...items.map((i) => {
+    const line = document.createElement('span');
+    line.className = i.expired ? 'date-expired' : i.soon ? 'date-soon' : 'date-ok';
+    line.textContent = i.expired
+      ? `${i.name}: срок истёк ${formatDate(i.date)}`
+      : `${i.name} до ${formatDate(i.date)}${i.soon ? ` — осталось дней: ${i.days}` : ''}`;
+    return line;
+  }));
+}
+
+function initDateSettings() {
+  document.getElementById('add-to-calendar')?.addEventListener('click', () => {
+    const file = buildCalendar(getServiceSettings(), today());
+    if (!file) return ui.showToast('Сначала укажите дату страховки или ТО');
+    ui.downloadFile('car-dates.ics', file, 'text/calendar;charset=utf-8');
+  });
+  for (const [key, id] of [['insurance', 'insurance-until'], ['inspection', 'inspection-until']]) {
+    document.getElementById(id)?.addEventListener('change', (event) => {
+      setServiceSettings({ ...getServiceSettings(), [key]: event.target.value || null });
+      noteChange();
+      renderCarDates();
+    });
+  }
+}
+
 function showServiceSettings() {
+  for (const [key, id] of [['insurance', 'insurance-until'], ['inspection', 'inspection-until']]) {
+    const field = document.getElementById(id);
+    if (field) field.value = getServiceSettings()[key] ?? '';
+  }
+  renderCarDates();
   const saved = getServiceSettings();
   for (const [key, id] of [['interval', 'service-interval'], ['last', 'service-last']]) {
     const field = document.getElementById(id);
@@ -740,6 +776,7 @@ function showServiceSettings() {
 
 function initServiceSettings() {
   showServiceSettings();
+  initDateSettings();
   for (const [key, id] of [['interval', 'service-interval'], ['last', 'service-last']]) {
     const field = document.getElementById(id);
     if (!field) continue;

@@ -63,6 +63,8 @@
       <div id="panels">
       <!-- ===== Экран ввода ===== -->
       <section id="view-entry" role="tabpanel" aria-labelledby="tab-entry" hidden>
+        <p class="edit-banner car-dates" id="car-dates" hidden></p>
+
         <!-- Автомобиль: ввод и журнал — две страницы одного раздела -->
         <div class="scope-switch" role="group" aria-label="Страница раздела «Автомобиль»">
           <button type="button" class="scope-btn" id="cv-entry-input" aria-pressed="true">Ввод</button>
@@ -629,6 +631,15 @@
           <label for="service-last">Последний сервис, км</label>
           <input type="text" id="service-last" inputmode="numeric" placeholder="0" autocomplete="off">
         </div>
+        <div class="row">
+          <label for="insurance-until">Страховка до</label>
+          <input type="date" id="insurance-until">
+        </div>
+        <div class="row">
+          <label for="inspection-until">ТО до</label>
+          <input type="date" id="inspection-until">
+        </div>
+        <button type="button" id="add-to-calendar" class="row-button">Добавить в календарь…</button>
       </div>
     </main>
   </div>

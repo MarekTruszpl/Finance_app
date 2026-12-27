@@ -4,8 +4,39 @@
 export function serviceFromBackup(value) {
   if (!value || typeof value !== 'object') return null;
   const clean = (v) => (Number.isInteger(v) && v > 0 ? v : null);
-  const result = { interval: clean(value.interval), last: clean(value.last) };
-  return result.interval === null && result.last === null ? null : result;
+  const date = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+  const result = { interval: clean(value.interval), last: clean(value.last), insurance: date(value.insurance), inspection: date(value.inspection) };
+  return Object.values(result).every((v) => v === null) ? null : result;
+}
+
+// Сроки документов. soon — до конца осталось не больше месяца (30 дней)
+export function deadlines({ insurance, inspection }, today) {
+  return [['Страховка', insurance], ['ТО', inspection]]
+    .filter(([, date]) => date)
+    .map(([name, date]) => {
+      const days = Math.round((Date.parse(date) - Date.parse(today)) / 86400000);
+      return { name, date, days, expired: days < 0, soon: days >= 0 && days <= 30 };
+    });
+}
+
+// Файл .ics: события на весь день с напоминаниями за 30 и за 7 дней. null — дат нет
+export function buildCalendar(settings, today) {
+  const stamp = `${today.replace(/-/g, '')}T000000Z`;
+  const day = (iso, shift = 0) => new Date(Date.parse(iso) + shift * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
+  const events = [['insurance', 'Заканчивается страховка авто'], ['inspection', 'Заканчивается ТО авто']]
+    .filter(([key]) => settings[key])
+    .flatMap(([key, title]) => [
+      'BEGIN:VEVENT',
+      `UID:${key}-${settings[key]}@finance-app`,
+      `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${day(settings[key])}`,
+      `DTEND;VALUE=DATE:${day(settings[key], 1)}`,
+      `SUMMARY:${title}`,
+      ...[30, 7].flatMap((d) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${title}`, `TRIGGER:-P${d}D`, 'END:VALARM']),
+      'END:VEVENT',
+    ]);
+  if (events.length === 0) return null;
+  return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//finance-app//RU', ...events, 'END:VCALENDAR', ''].join('\r\n');
 }
 
 export function nextService({ interval, last }, records, today) {

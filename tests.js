@@ -245,8 +245,9 @@ const due = deadlines({ insurance: '2026-05-31', inspection: '2026-04-30' }, '20
 check('сроки: предупреждение за 30 дней и истёкший срок', due[0].soon && due[0].days === 30 && due[1].expired);
 check('сроки: сохраняются в копии', serviceFromBackup({ insurance: '2027-01-15' }).insurance === '2027-01-15');
 
-const ics = buildCalendar({ insurance: '2027-01-10' }, '2026-12-27');
-check('календарь: событие на дату страховки с двумя напоминаниями', ics.includes('DTSTART;VALUE=DATE:20270110') && ics.includes('TRIGGER:-P30D') && ics.includes('TRIGGER:-P7D'));
+const ics = buildCalendar({ insurance: '2027-01-10' }, '2026-12-01');
+check('календарь: отдельные события за 30 дней, за 7 и в сам срок', ['20261211', '20270103', '20270110'].every((d) => ics.includes(`DTSTART;VALUE=DATE:${d}`)));
+check('календарь: прошедшие напоминания пропускаются', buildCalendar({ insurance: '2027-01-10' }, '2027-01-05').split('BEGIN:VEVENT').length === 2);
 check('календарь: без дат файл не создаётся', buildCalendar({}, '2026-12-27') === null);
 
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)

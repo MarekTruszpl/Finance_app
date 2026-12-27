@@ -749,7 +749,7 @@ function renderCarDates() {
 function initDateSettings() {
   document.getElementById('add-to-calendar')?.addEventListener('click', () => {
     const file = buildCalendar(getServiceSettings(), today());
-    if (!file) return ui.showToast('Сначала укажите дату страховки или ТО');
+    if (!file) return ui.showToast('Нет будущих сроков: укажите дату страховки или ТО');
     ui.downloadFile('car-dates.ics', file, 'text/calendar;charset=utf-8');
   });
   for (const [key, id] of [['insurance', 'insurance-until'], ['inspection', 'inspection-until']]) {

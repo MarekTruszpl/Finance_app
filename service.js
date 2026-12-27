@@ -19,22 +19,31 @@ export function deadlines({ insurance, inspection }, today) {
     });
 }
 
-// Файл .ics: события на весь день с напоминаниями за 30 и за 7 дней. null — дат нет
+// Файл .ics. Каждое напоминание — отдельное событие на весь день (за 30 дней, за 7 и в сам срок)
+// с сигналом в 9:00: так оно не зависит от того, перенесёт ли календарь несколько оповещений одного события.
+// Прошедшие дни пропускаем. null — добавлять нечего.
 export function buildCalendar(settings, today) {
   const stamp = `${today.replace(/-/g, '')}T000000Z`;
-  const day = (iso, shift = 0) => new Date(Date.parse(iso) + shift * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
-  const events = [['insurance', 'Заканчивается страховка авто'], ['inspection', 'Заканчивается ТО авто']]
+  const day = (iso, shift) => new Date(Date.parse(iso) + shift * 86400000).toISOString().slice(0, 10);
+  const compact = (iso) => iso.replace(/-/g, '');
+  const events = [['insurance', 'страховка авто'], ['inspection', 'ТО авто']]
     .filter(([key]) => settings[key])
-    .flatMap(([key, title]) => [
-      'BEGIN:VEVENT',
-      `UID:${key}-${settings[key]}@finance-app`,
-      `DTSTAMP:${stamp}`,
-      `DTSTART;VALUE=DATE:${day(settings[key])}`,
-      `DTEND;VALUE=DATE:${day(settings[key], 1)}`,
-      `SUMMARY:${title}`,
-      ...[30, 7].flatMap((d) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${title}`, `TRIGGER:-P${d}D`, 'END:VALARM']),
-      'END:VEVENT',
-    ]);
+    .flatMap(([key, name]) => [30, 7, 0].flatMap((before) => {
+      const date = day(settings[key], -before);
+      if (date < today) return [];
+      const until = settings[key].split('-').reverse().join('.');
+      const title = before ? `Через ${before} дней: ${name} (до ${until})` : `Сегодня последний день: ${name}`;
+      return [
+        'BEGIN:VEVENT',
+        `UID:${key}-${before}-${settings[key]}@finance-app`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${compact(date)}`,
+        `DTEND;VALUE=DATE:${compact(day(date, 1))}`,
+        `SUMMARY:${title}`,
+        'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${title}`, 'TRIGGER:PT9H', 'END:VALARM',
+        'END:VEVENT',
+      ];
+    }));
   if (events.length === 0) return null;
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//finance-app//RU', ...events, 'END:VCALENDAR', ''].join('\r\n');
 }

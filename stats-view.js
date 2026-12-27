@@ -63,33 +63,34 @@ function compareParts(cur, prev) {
   return { change: diff === 0 ? 'без изменений' : `${arrow}${shown}%`, trend };
 }
 
-// Переключатель "100 км | 1000 км"
-function unitSwitch(current, onChange) {
+// Переключатель: что входит в стоимость 1000 км
+function costSwitch(current, onChange) {
   const wrap = box('unit-switch');
   wrap.setAttribute('role', 'group');
-  wrap.setAttribute('aria-label', 'На сколько километров считать стоимость');
-  for (const unit of [100, 1000]) {
+  wrap.setAttribute('aria-label', 'Какие расходы входят в стоимость');
+  for (const [mode, label] of [['nofuel', 'Без топлива'], ['all', 'Все расходы']]) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'unit-btn';
-    button.textContent = `${unit} км`;
-    button.setAttribute('aria-pressed', String(unit === current));
-    button.addEventListener('click', () => onChange(unit));
+    button.textContent = label;
+    button.setAttribute('aria-pressed', String(mode === current));
+    button.addEventListener('click', () => onChange(mode));
     wrap.append(button);
   }
   return wrap;
 }
 
 // Одна плитка: название, значение и сравнение с прошлым периодом
-export function tile(def, model, { wide = false, costUnit = 1000, onCostUnitChange = () => {} } = {}) {
+export function tile(def, model, { wide = false, costMode = 'nofuel', onCostModeChange = () => {} } = {}) {
   const el = box(`tile${wide ? ' tile-wide' : ''}${def.tone ? ` tile-${def.tone}` : ''}`);
 
   const main = box('tile-main');
   main.append(box('tile-label', def.label));
-  if (def.unitSwitch) main.append(unitSwitch(costUnit, onCostUnitChange));
+  if (def.unitSwitch) main.append(costSwitch(costMode, onCostModeChange));
 
   const side = box('tile-side');
   side.append(box('tile-value', def.cur == null ? '—' : def.fmt(def.cur)));
+  if (def.extra) side.append(box('tile-extra', def.extra));
   if (model.previous && def.cur != null && def.prev != null) {
     const { change, trend } = compareParts(def.cur, def.prev);
     const delta = box('tile-delta', change);
@@ -102,20 +103,20 @@ export function tile(def, model, { wide = false, costUnit = 1000, onCostUnitChan
 }
 
 // Плитки по две в ряд; если их нечётное число, последняя занимает всю ширину (и ниже по высоте)
-function renderSummary(model, { costUnit, onCostUnitChange }) {
+function renderSummary(model, { costMode, onCostModeChange }) {
   const { current: cur, previous: prev } = model;
-  const per = (v) => (v == null ? null : costUnit === 100 ? v / 10 : v); // стоимость 1000 км -> на 100 км
+  const costKey = costMode === 'all' ? 'costAllPer1000' : 'costPer1000';
   const defs = [
     { label: 'Всего', tone: 'total', cur: cur.total, prev: prev?.total, fmt: (v) => money(v), kind: 'expense' },
-    { label: 'Топливо', tone: 'fuel', cur: cur.fuel, prev: prev?.fuel, fmt: (v) => money(v), kind: 'expense' },
+    { label: 'Топливо', extra: cur.tripFuel > 0 ? `+ ${money(cur.tripFuel, 0)} в поездке` : null, tone: 'fuel', cur: cur.fuel, prev: prev?.fuel, fmt: (v) => money(v), kind: 'expense' },
     { label: 'Сервис и прочее', tone: 'other', cur: cur.other, prev: prev?.other, fmt: (v) => money(v), kind: 'expense' },
     { label: 'Пробег', tone: 'mileage', cur: cur.mileage, prev: prev?.mileage, fmt: (v) => `${num(v)} км`, kind: 'distance' },
     {
-      label: 'Стоимость без топлива',
+      label: 'Стоимость 1000 км',
       tone: 'cost',
-      cur: per(cur.costPer1000),
-      prev: per(prev?.costPer1000),
-      fmt: (v) => money(v, costUnit === 100 ? 2 : 0),
+      cur: cur[costKey],
+      prev: prev?.[costKey],
+      fmt: (v) => money(v, 0),
       kind: 'expense',
       unitSwitch: true,
     },
@@ -132,8 +133,8 @@ function renderSummary(model, { costUnit, onCostUnitChange }) {
   $('stats-summary').replaceChildren(
     ...defs.map((def, i) => tile(def, model, {
       wide: i >= 4 || (lastIsAlone && i === defs.length - 1),
-      costUnit,
-      onCostUnitChange,
+      costMode,
+      onCostModeChange,
     })),
   );
 }
@@ -262,7 +263,7 @@ function renderGroups(model) {
   }
 }
 
-// opts.costUnit — 100 или 1000 (для плитки стоимости); opts.onCostUnitChange(unit) — смена переключателя
+// opts.costMode — 'nofuel' или 'all' (для плитки стоимости); opts.onCostModeChange(unit) — смена переключателя
 // Общая шапка обоих режимов: стрелки месяца и строка с периодом
 export function renderStatsHeader(model) {
   const nav = model.monthNav;
@@ -275,9 +276,9 @@ export function renderStatsHeader(model) {
   $('stats-range').textContent = model.compareText ? `${model.rangeText} · ${model.compareText}` : model.rangeText;
 }
 
-export function renderStatsView(model, { costUnit = 1000, onCostUnitChange = () => {}, onSelectCategory = () => {} } = {}) {
+export function renderStatsView(model, { costMode = 'nofuel', onCostModeChange = () => {}, onSelectCategory = () => {} } = {}) {
   renderStatsHeader(model);
-  renderSummary(model, { costUnit, onCostUnitChange });
+  renderSummary(model, { costMode, onCostModeChange });
   $('stats-empty').hidden = !model.isEmpty;
   $('stats-details').hidden = model.isEmpty;
   if (model.isEmpty) return;

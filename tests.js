@@ -237,6 +237,10 @@ check('копия: настройки сервиса сохраняются и �
   serviceFromBackup(JSON.parse(JSON.stringify(buildBackup([], [], new Date(), { service: { interval: 10000, last: 95000 } }))).service).last === 95000);
 check('копия: старая копия без настроек сервиса их не стирает', serviceFromBackup(undefined) === null);
 
+check('стоимость 1000 км со всеми расходами: включает топливо поездки', fuelCarModel.current.costAllPer1000 === ((200 + 215) / 500) * 1000);
+
+check('плитка топлива: сумма из поездки считается отдельно', fuelCarModel.current.tripFuel === 215 && fuelCarModel.current.total === 200);
+
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));
 check('csv-разбор: "" внутри кавычек', parseCsv('"он сказал ""да""",x')[0][0] === 'он сказал "да"');

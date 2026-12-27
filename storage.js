@@ -316,9 +316,9 @@ export function setStatsScope(scope) {
 
 // На сколько километров показывать стоимость в статистике: 100 или 1000
 const COST_UNIT_KEY = 'finance_cost_unit';
-export function getCostUnit() {
-  return readMeta(COST_UNIT_KEY) === '100' ? 100 : 1000;
+export function getCostMode() {
+  return readMeta('finance_cost_mode') === 'all' ? 'all' : 'nofuel';
 }
-export function setCostUnit(unit) {
-  writeMeta(COST_UNIT_KEY, String(unit));
+export function setCostMode(mode) {
+  writeMeta('finance_cost_mode', mode);
 }

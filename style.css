@@ -837,3 +837,5 @@ h2.collapsible { cursor: pointer; }
 h2.collapsible::after { content: " ▾"; color: var(--secondary); }
 h2.collapsible.collapsed::after { content: " ▸"; }
 #trips-screen-trip:not(.filtered) h2.collapsible.collapsed + ul { display: none; }
+.tile-extra { font-size: 15px; font-weight: 600; color: #c96a00; }
+@media (prefers-color-scheme: dark) { .tile-extra { color: #ff9f0a; } }

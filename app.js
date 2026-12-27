@@ -7,7 +7,7 @@ import {
   getAllCategories, replaceAllData, getLastBackupAt, setLastBackupAt, addRecords, clearRecords,
   saveSnapshot, getSnapshots, requestPersistentStorage, getChangesSinceBackup, bumpChanges, resetChanges,
   getSnoozeUntil, setSnoozeUntil, getLastDailySnapshotDay, setLastDailySnapshotDay,
-  getCostUnit, setCostUnit, getStatsScope, setStatsScope,
+  getCostMode, setCostMode, getStatsScope, setStatsScope,
 } from './storage.js';
 import {
   today, parseNumber, validateRecord, validateCategory, getVisibleCategories,
@@ -56,7 +56,7 @@ let persisted = null;     // включено ли постоянное хран
 let snapshotsOpen = false; // открыт ли список автокопий
 let statsMonth = null;    // выбранный на вкладке "Статистика" месяц ('2026-09'); null — текущий
 let statsModel = null;    // последние показанные данные статистики (там же доступные соседние месяцы)
-let costUnit = getCostUnit(); // стоимость без топлива показываем на 100 или на 1000 км
+let costMode = getCostMode(); // стоимость 1000 км: без топлива или со всеми расходами
 let statsItems = []; // все расходы в общем виде (для списка расходов категории в режимах «Все», «Поездки», «Расходы»)
 let openedCategory = null; // категория, чей список расходов сейчас открыт (или был открыт перед правкой расхода)
 let categoryScrollY = 0; // где была прокручена аналитика, когда открыли список расходов категории
@@ -770,7 +770,7 @@ function refreshStats() {
     return;
   }
   statsModel = buildStatsModel({ kind: readStatsPeriod(), month: statsMonth, records, categories, today: today() });
-  renderStatsView(statsModel, { costUnit, onCostUnitChange: handleCostUnitChange, onSelectCategory: openCategoryDetail });
+  renderStatsView(statsModel, { costMode, onCostModeChange: handleCostModeChange, onSelectCategory: openCategoryDetail });
 }
 
 // Нажали на категорию в аналитике: показываем её расходы за выбранный период отдельным экраном
@@ -847,9 +847,9 @@ function handleStatsScopeChange(scope) {
 }
 
 // Переключатель "100 км / 1000 км" в плитке стоимости
-function handleCostUnitChange(unit) {
-  costUnit = unit;
-  setCostUnit(unit);
+function handleCostModeChange(mode) {
+  costMode = mode;
+  setCostMode(mode);
   refreshStats();
 }
 

@@ -158,6 +158,10 @@ export function fuelConsumption(records, kindById, { from, to }) {
   return km > 0 ? (used.reduce((sum, r) => sum + r.liters, 0) / km) * 100 : null;
 }
 
+const tripFuelTotal = (records, from, to) => records
+  .filter((r) => isTripFuel(r) && r.date >= from && r.date <= to)
+  .reduce((sum, r) => sum + amountOf(r), 0);
+
 // Расходы и пробег за период: топливо, всё остальное, итого и стоимость 1000 км БЕЗ топлива
 // (расходы на сервис и прочее ÷ пробег × 1000).
 // kindById — { id категории: 'fuel' | 'regular' }
@@ -175,7 +179,11 @@ export function summarize(records, kindById, { from, to }) {
   other = round2(other);
   const total = round2(fuel + other);
   const mileage = getMileageDriven(records, from, to);
-  return { fuel, other, total, mileage, costPer1000: mileage > 0 ? (other / mileage) * 1000 : null, consumption: fuelConsumption(records, kindById, { from, to }), count };
+  return { fuel, other, total, mileage, costPer1000: mileage > 0 ? (other / mileage) * 1000 : null,
+    tripFuel: tripFuelTotal(records, from, to), // в total и топливо не входит
+    // Полная стоимость: вместе с топливом из поездок, потому что их километры тоже в пробеге
+    costAllPer1000: mileage > 0 ? ((total + tripFuelTotal(records, from, to)) / mileage) * 1000 : null,
+    consumption: fuelConsumption(records, kindById, { from, to }), count };
 }
 
 // Расходы нарастающим итогом по дням месяца: [день 1, день 1+2, ...] до lastDay включительно

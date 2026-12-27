@@ -42,6 +42,14 @@ const ICON_PATHS = {
     'M7 8h4',
     'M13 9h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-2.5-2.5',
   ],
+  // мойка: машина под каплями воды
+  wash: [
+    'M7 3v2M12 2v3M17 3v2',
+    'M5 17v-4l2-4h10l2 4v4z',
+    'M5 13h14',
+    'M7 17v2M17 17v2',
+    'M8 15h.01M16 15h.01',
+  ],
   regular: [
     'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z',
   ],
@@ -100,7 +108,7 @@ export function renderHistory(model, { onSelect }) {
     const card = node('div', 'tl-card');
     card.append(when, main, node('div', 'tl-amount', moneyAuto(item.amount, item.currency)));
 
-    li.append(icon(item.kind), card);
+    li.append(icon(/мойк/i.test(item.categoryName) ? 'wash' : item.kind), card);
     li.addEventListener('click', () => onSelect(item.record));
     li.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === ' ') {

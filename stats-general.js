@@ -3,7 +3,7 @@
 // Только данные на входе и результат на выходе: без экрана и без базы, поэтому всё проверяется тестами.
 import {
   getPeriod, groupRanges, cumulativeByDay, rangeText, monthNavigation, amountOf,
-} from './stats.js';
+  trendPeriod } from './stats.js';
 import { carMoneyRecords, tripFuelExpenses } from './trip-fuel.js';
 import { num, moneyAuto } from './format.js';
 import { BASE_CURRENCY } from './defaults.js';
@@ -129,7 +129,10 @@ export function buildCategoryChart(items, key, model) {
       previous: cumulativeByDay(own, py, pm, new Date(py, pm, 0).getDate()),
     };
   }
-  const groups = model.groups.map((g) => {
+  // Для 3 и 6 месяцев показываем и месяцы прошлого периода: так видна тенденция
+  const trend = (model.kind === 'm3' || model.kind === 'm6') && model.compareRange;
+  const ranges = trend ? groupRanges('month', model.compareRange.from, model.range.to) : model.groups;
+  const groups = ranges.map((g) => {
     const inGroup = own.filter((i) => i.date >= g.from && i.date <= g.to);
     return { label: g.label, title: g.title, total: round2(inGroup.reduce((sum, i) => sum + i.amount, 0)), count: inGroup.length };
   });
@@ -151,7 +154,8 @@ export function buildCategoryChart(items, key, model) {
 export function buildGeneralModel({ kind, items: allItems, today, month = null, only = null }) {
   const items = only ? allItems.filter((i) => i.source === only) : allItems;
   const firstDate = items.reduce((min, i) => (i.date < min ? i.date : min), today);
-  const period = getPeriod(kind, today, { firstDate, month });
+  const { period, note } = trendPeriod(getPeriod(kind, today, { firstDate, month }), firstDate,
+    (p) => summarizeGeneral(items, p).total);
 
   const current = summarizeGeneral(items, period);
   const previous = period.compare ? summarizeGeneral(items, period.compare) : null;
@@ -183,7 +187,7 @@ export function buildGeneralModel({ kind, items: allItems, today, month = null, 
   let text;
   if (kind === 'all' && items.length === 0) text = 'Данных пока нет';
   else if (kind === 'all') text = `Всё время: ${rangeText(period.from, period.to)}`;
-  else text = rangeText(period.from, period.to);
+  else text = rangeText(period.from, period.to) + note;
 
   return {
     kind,

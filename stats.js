@@ -71,6 +71,18 @@ export function getPeriod(kind, todayIso, { firstDate = todayIso, month = null }
       compare: { from: iso(py, pm, 1), to: iso(py, pm, prevTo), title: `${MONTHS[pm - 1]} ${py}` },
     };
   }
+  if (kind === 'm3' || kind === 'm6') {
+    // Последние n месяцев по сегодня против такого же отрезка прямо перед ними
+    const n = kind === 'm3' ? 3 : 6;
+    const at = (shift) => { const t = y * 12 + (m - 1) + shift; return [Math.floor(t / 12), (t % 12) + 1]; };
+    const [sy, sm] = at(1 - n);
+    const [py, pm] = at(1 - 2 * n);
+    const [ey, em] = at(-n);
+    return {
+      kind, grouping: 'month', from: iso(sy, sm, 1), to: todayIso, title: n === 3 ? '3 месяца' : '6 месяцев',
+      compare: { from: iso(py, pm, 1), to: iso(ey, em, Math.min(d, daysInMonth(ey, em))), title: `Пред. ${n} мес.` },
+    };
+  }
   if (kind === 'year') {
     const prevTo = Math.min(d, daysInMonth(y - 1, m)); // 29 февраля -> 28 февраля
     return {
@@ -88,6 +100,16 @@ export function getPeriod(kind, todayIso, { firstDate = todayIso, month = null }
 }
 
 // Разбивает период на месяцы или годы (для столбиков и списка)
+// Для «3» и «6 месяцев»: сравнение только с полной историей и средний расход в месяц
+export function trendPeriod(period, firstDate, total) {
+  if (period.kind !== 'm3' && period.kind !== 'm6') return { period, note: '' };
+  const days = (Date.parse(period.to) - Date.parse(period.from)) / 86400000 + 1;
+  const note = ` · в среднем ${Math.round(total(period) / (days / 30.44))} zł в месяц`;
+  if (firstDate <= period.compare.from) return { period, note };
+  const since = firstDate.split('-').reverse().join('.');
+  return { period: { ...period, compare: null }, note: `${note} · мало данных для сравнения (записи с ${since})` };
+}
+
 export function groupRanges(grouping, from, to) {
   const [y1, m1] = parse(from);
   const [y2, m2] = parse(to);
@@ -242,7 +264,8 @@ export function categoryRecords(records, categoryId, { from, to }) {
 export function buildStatsModel({ kind, records, categories, today, month = null }) {
   const kindById = Object.fromEntries(categories.map((c) => [c.id, c.kind]));
   const firstDate = records.reduce((min, r) => (r.date < min ? r.date : min), today);
-  const period = getPeriod(kind, today, { firstDate, month });
+  const { period, note } = trendPeriod(getPeriod(kind, today, { firstDate, month }), firstDate,
+    (p) => summarize(records, kindById, p).total);
 
   const current = summarize(records, kindById, period);
   const previous = period.compare ? summarize(records, kindById, period.compare) : null;
@@ -277,7 +300,7 @@ export function buildStatsModel({ kind, records, categories, today, month = null
   let text;
   if (kind === 'all' && records.length === 0) text = 'Данных пока нет';
   else if (kind === 'all') text = `Всё время: ${rangeText(period.from, period.to)}`;
-  else text = rangeText(period.from, period.to);
+  else text = rangeText(period.from, period.to) + note;
 
   return {
     kind,

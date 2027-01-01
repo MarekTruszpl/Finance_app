@@ -844,3 +844,6 @@ h2.collapsible.collapsed::after { content: " ▸"; }
 .car-dates .date-soon { color: #c96a00; }
 .car-dates .date-expired { color: #ff3b30; }
 @media (prefers-color-scheme: dark) { .car-dates .date-soon { color: #ff9f0a; } }
+#cd-compare.cd-up { color: #ff3b30; }
+#cd-compare.cd-down { color: #248a3d; }
+@media (prefers-color-scheme: dark) { #cd-compare.cd-down { color: #30d158; } }

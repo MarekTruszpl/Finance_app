@@ -826,16 +826,29 @@ function showCategoryDetail(c) {
   const entries = car
     ? categoryRecords(records, c.id, statsModel.range)
     : categoryEntries(statsItems, c.key, statsModel.range);
+  const compare = statsModel.compareRange;
+  const previous = !compare ? null : (car ? categoryRecords(records, c.id, compare) : categoryEntries(statsItems, c.key, compare))
+    .reduce((sum, e) => sum + e.amount, 0);
   renderCategoryDetail({
+    previous,
+    compareTitle: statsModel.compareTitle,
     title: c.name,
     source: !car && !statsModel.only ? c.sourceLabel : '', // в режиме «Все» подписываем раздел
-    rangeText: statsModel.rangeText,
+    rangeText: categoryRangeText(entries),
     entries,
     chart: buildCategoryChart(items, key, statsModel), // как менялись траты по этой категории за период
     section: key.split(':')[0],
     onSelectEntry: editFromCategory,
   });
   ui.showScreen('category');
+}
+
+// В тексте периода средний расход общий по всем тратам — на экране категории считаем его по ней
+function categoryRangeText(entries) {
+  const { rangeText, range } = statsModel;
+  const total = entries.reduce((sum, e) => sum + e.amount, 0);
+  const days = (Date.parse(range.to) - Date.parse(range.from)) / 86400000 + 1;
+  return rangeText.replace(/в среднем \d+ zł/, `в среднем ${Math.round(total / (days / 30.44))} zł`);
 }
 
 // Нажали на расход в списке категории: открываем его на изменение в своём разделе.

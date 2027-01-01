@@ -1,6 +1,7 @@
 // category-detail-view.js — экран «Расходы категории»: список записей одной категории за выбранный период.
 // Открывается нажатием на строку категории в «Аналитике». Данные приходят готовыми из stats.js / stats-general.js.
 import { money, moneyAuto, formatDate, plural, num, symbolOf } from './format.js';
+import { percentChange } from './stats.js';
 import { BASE_CURRENCY } from './defaults.js';
 import { renderLineChart, renderBarChart, renderLegend } from './charts.js';
 import { showHint, showInfo, makePressable } from './stats-view.js';
@@ -63,11 +64,20 @@ function renderCategoryChart(chart, section, name) {
 // title — название категории; source — раздел (пусто, если он и так понятен); rangeText — период;
 // entries — [{ source, id, date, amount, note }], уже от новых к старым;
 // chart / section — график категории за период и её раздел; onSelectEntry — нажатие на расход (открывается на изменение)
-export function renderCategoryDetail({ title, source = '', rangeText, entries, chart = null, section = 'car', onSelectEntry = () => {} }) {
+export function renderCategoryDetail({ title, source = '', rangeText, entries, chart = null, previous = null, compareTitle = '', section = 'car', onSelectEntry = () => {} }) {
   renderCategoryChart(chart, section, title);
   const total = Math.round(entries.reduce((sum, e) => sum + e.amount, 0) * 100) / 100;
   $('category-title').textContent = title;
   $('cd-total').textContent = moneyAuto(total);
+  // Сравнение с прошлым периодом; без него (нет данных или «Всё время») строка скрыта
+  const line = $('cd-compare');
+  line.hidden = previous === null;
+  if (previous !== null) {
+    const change = percentChange(total, previous);
+    const mark = change === null ? '' : ` · ${change > 0 ? '▲ +' : change < 0 ? '▼ ' : ''}${Math.round(change)}%`;
+    line.textContent = `${compareTitle}: ${moneyAuto(previous)}${mark}`;
+    line.className = `daily-sub ${change > 0 ? 'cd-up' : change < 0 ? 'cd-down' : ''}`;
+  }
   $('cd-sub').textContent = [
     source,
     `${entries.length} ${plural(entries.length, ['расход', 'расхода', 'расходов'])}`,

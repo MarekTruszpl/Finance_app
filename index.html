@@ -177,6 +177,8 @@
             <label for="stats-period">Период</label>
             <select id="stats-period">
               <option value="month">Текущий месяц</option>
+              <option value="m3">Последние 3 месяца</option>
+              <option value="m6">Последние 6 месяцев</option>
               <option value="year">Текущий год</option>
               <option value="lastYear">Прошлый год</option>
               <option value="all">Всё время</option>
@@ -496,6 +498,7 @@
       <div class="daily-hero">
         <div class="daily-total" id="cd-total"></div>
         <div class="daily-sub" id="cd-sub"></div>
+        <div class="daily-sub" id="cd-compare" hidden></div>
       </div>
       <!-- График этой категории за период: линия нарастающим итогом (месяц) или столбики по месяцам (год, всё время) -->
       <div id="cd-chart-block">

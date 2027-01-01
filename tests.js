@@ -1,3 +1,4 @@
+import { trendPeriod } from './stats.js';
 import { serviceFromBackup, deadlines, buildCalendar } from './service.js';
 // tests.js — проверки для logic.js.
 // Запуск: откройте tests.html через Live Server (результат на странице и в консоли).
@@ -249,6 +250,12 @@ const ics = buildCalendar({ insurance: '2027-01-10' }, '2026-12-01');
 check('календарь: отдельные события за 30 дней, за 7 и в сам срок', ['20261211', '20270103', '20270110'].every((d) => ics.includes(`DTSTART;VALUE=DATE:${d}`)));
 check('календарь: прошедшие напоминания пропускаются', buildCalendar({ insurance: '2027-01-10' }, '2027-01-05').split('BEGIN:VEVENT').length === 2);
 check('календарь: без дат файл не создаётся', buildCalendar({}, '2026-12-27') === null);
+
+const m3 = getPeriod('m3', '2026-12-27');
+check('3 месяца: равные отрезки до сегодняшнего дня', m3.from === '2026-10-01' && m3.compare.from === '2026-07-01' && m3.compare.to === '2026-09-27');
+const m6 = getPeriod('m6', '2026-02-15');
+check('6 месяцев: переход через год', m6.from === '2025-09-01' && m6.compare.from === '2025-03-01' && m6.compare.to === '2025-08-15');
+check('3 месяца: без полной истории сравнения нет', trendPeriod(m3, '2026-09-10', () => 0).period.compare === null);
 
 // Импорт из CSV (формат вашей таблицы: пустой столбец A, заголовки Data / Koszt / Przebieg)
 check('csv-разбор: кавычки и перенос строки в ячейке', JSON.stringify(parseCsv('a,"b\nc",d')) === JSON.stringify([['a', 'b\nc', 'd']]));
